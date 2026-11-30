@@ -1,10 +1,10 @@
 # Square Hole
 
 A browser recreation of the shape sorter joke. Two square panels: a mirror of your
-own webcam on one side, a real physics toy on the other. Five pieces, five holes,
+own webcam on one side, a real physics toy on the other. Six red blocks, six holes,
 and every piece also fits through the square hole — if you turn it the right way.
 
-Get all five into the pail and admire your work. `Reset` sends every piece back
+Get all six into the pail and admire your work. `Reset` sends every piece back
 to its starting place whenever you want another round. The original that started
 it all is <a href="https://www.youtube.com/shorts/dmohsez6fck">here</a>.
 
@@ -85,11 +85,19 @@ GitHub ignores a committed `CNAME` when Pages is served from Actions; the
 `public/CNAME` file is still copied into `dist/` as a record of the intended
 host. Enforce HTTPS once the domain shows as verified.
 
-The toy uses plain plastic materials with fine surface grain, beveled blocks,
-and molded rim details. Pickup uses a kinematic hand so a rejected piece can
-always be lifted out; release restores gravity and physical collisions.
-The 120 mm interior leaves room for all five blocks beneath one hole, including
-a stack. Regression tests drop complete rounds in all 120 possible orders.
+The toy is modelled on the one in the original video: a white tub with a
+printed label and a strap handle lying on grey carpet, a raised-rim lid whose
+recessed panel carries the six holes in the same layout (square and semicircle
+at the back; circle, rectangle and triangle across the middle; the arch at the
+front), and red painted blocks. The video's semicircle and arch go into the
+square hole on their edge; here pieces are only turned flat, so those two are
+scaled down until their flat silhouette fits.
+
+Pickup uses a kinematic hand so a rejected piece can always be lifted out;
+release restores gravity and physical collisions. The 120 mm interior leaves
+room for all six blocks beneath one hole, including a stack. Regression tests
+drop complete rounds in 60 of the 720 possible orders, with every piece going
+in first ten times.
 
 ## Recorded output
 

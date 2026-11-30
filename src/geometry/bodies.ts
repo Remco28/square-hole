@@ -4,6 +4,8 @@ import {
   LID_FLARE,
   LID_FLARE_DEPTH,
   LID_R,
+  LID_RIM_H,
+  LID_RIM_INNER_R,
   LID_T,
   PAIL_DEPTH,
   PAIL_OUTER_R,
@@ -11,7 +13,7 @@ import {
   PIECE_T,
   U,
 } from '../config';
-import { SHAPES, holeOutline, type ShapeSpec, type Vec2 } from './profiles';
+import { SHAPES, holeClearance, holeOutline, type ShapeSpec, type Vec2 } from './profiles';
 import { buildSolid, circlePoints, type Profile } from './solid';
 
 /**
@@ -24,6 +26,10 @@ import { buildSolid, circlePoints, type Profile } from './solid';
  */
 
 const world = (points: Vec2[]): Vec2[] => points.map((p) => ({ x: U(p.x), y: U(p.y) }));
+
+/** A shape's exact offset, taking and giving world metres, when it has one. */
+const worldOffset = (spec: ShapeSpec, baseMm = 0): Profile['offset'] =>
+  spec.offset ? (expand) => world(spec.offset!(baseMm + expand / U(1))) : undefined;
 
 /** The lid: a round plate with one hole per shape, each flared at the top face. */
 export function lidGeometry(): BufferGeometry {
@@ -40,7 +46,7 @@ export function lidGeometry(): BufferGeometry {
       { y: -U(LID_T - 0.4), expand: -U(0.5) },
       { y: -U(LID_T), expand: -U(1.5) },
     ],
-    smooth: true,
+    roundEdges: true,
   };
 
   const holes: Profile[] = SHAPES.map((spec) => ({
@@ -51,7 +57,7 @@ export function lidGeometry(): BufferGeometry {
       { y: -U(LID_FLARE_DEPTH), expand: 0 },
       { y: -U(LID_T), expand: 0 },
     ],
-    smooth: spec.kind === 'circle',
+    offset: worldOffset(spec, holeClearance(spec) / 2),
   }));
 
   return buildSolid(outer, holes);
@@ -69,8 +75,56 @@ export function pieceGeometry(spec: ShapeSpec): BufferGeometry {
       { y: -half + U(0.25), expand: 0 },
       { y: -half, expand: -U(0.25) },
     ],
-    smooth: spec.kind === 'circle',
+    offset: worldOffset(spec),
   });
+}
+
+/**
+ * The point clouds a piece's collider is the convex hull of: the piece's own
+ * vertices, or for a concave piece one prism per convex part, so the arch's
+ * notch stays open to the lid's tongue instead of being filled in.
+ */
+export function pieceHulls(spec: ShapeSpec): Float32Array[] {
+  if (!spec.parts) return [new Float32Array(pieceGeometry(spec).getAttribute('position').array)];
+  const half = U(PIECE_T) / 2;
+  return spec.parts.map(
+    (part) => new Float32Array(part.flatMap((p) => [U(p.x), half, U(p.y), U(p.x), -half, U(p.y)])),
+  );
+}
+
+/**
+ * The raised rim around the lid's recessed panel, in lid coordinates. Its foot
+ * is buried a millimetre into the plate so the two read as one moulding.
+ */
+export function lidRimGeometry(): BufferGeometry {
+  const top = U(LID_RIM_H);
+  const foot = -U(1);
+  return buildSolid(
+    {
+      points: circlePoints(U(LID_R - 1.2), 128),
+      centre: { x: 0, y: 0 },
+      rings: [
+        { y: top, expand: -U(1.6) },
+        { y: top - U(0.5), expand: -U(0.5) },
+        { y: top - U(1.6), expand: 0 },
+        { y: foot, expand: 0 },
+      ],
+      roundEdges: true,
+    },
+    [
+      {
+        points: circlePoints(U(LID_RIM_INNER_R), 128),
+        centre: { x: 0, y: 0 },
+        rings: [
+          { y: top, expand: U(1.6) },
+          { y: top - U(0.5), expand: U(0.5) },
+          { y: top - U(1.6), expand: 0 },
+          { y: foot, expand: 0 },
+        ],
+        roundEdges: true,
+      },
+    ],
+  );
 }
 
 /** The pail: a cylindrical wall with thickness, sitting on the counter. */
@@ -82,7 +136,6 @@ export function pailGeometry(): BufferGeometry {
       { y: U(PAIL_DEPTH), expand: 0 },
       { y: 0, expand: 0 },
     ],
-    smooth: true,
   };
   const bore: Profile = {
     points: circlePoints(U(PAIL_OUTER_R - PAIL_WALL)),
@@ -91,7 +144,6 @@ export function pailGeometry(): BufferGeometry {
       { y: U(PAIL_DEPTH), expand: 0 },
       { y: 0, expand: 0 },
     ],
-    smooth: true,
   };
   return buildSolid(outer, [bore]);
 }

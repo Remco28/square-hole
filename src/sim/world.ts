@@ -15,7 +15,7 @@ import {
   SPAWN_R,
   U,
 } from '../config';
-import { lidGeometry, pailGeometry, pieceGeometry } from '../geometry/bodies';
+import { lidGeometry, lidRimGeometry, pailGeometry, pieceHulls } from '../geometry/bodies';
 import { SHAPES, SPAWNS, type ShapeSpec } from '../geometry/profiles';
 
 /**
@@ -150,10 +150,16 @@ export async function createSim(): Promise<Sim> {
       .setRestitution(0.05),
     lidBody,
   );
+  const rim = trimesh(lidRimGeometry());
+  world.createCollider(
+    RAPIER.ColliderDesc.trimesh(rim.vertices, rim.indices, SOLID_MESH_FLAGS)
+      .setFriction(0.3)
+      .setRestitution(0.05),
+    lidBody,
+  );
 
   // --- the pieces ---
   const pieces: Piece[] = SHAPES.map((spec: ShapeSpec, index: number) => {
-    const geometry = pieceGeometry(spec);
     const direction = SPAWNS[index];
     const home = {
       x: direction.x * SPAWN_R,
@@ -170,11 +176,13 @@ export async function createSim(): Promise<Sim> {
         .setLinearDamping(0.1)
         .setAngularDamping(0.6),
     );
-    const hull = RAPIER.ColliderDesc.convexHull(
-      new Float32Array(geometry.getAttribute('position').array),
-    );
-    if (!hull) throw new Error(`could not build a collider for the ${spec.kind}`);
-    world.createCollider(hull.setDensity(900).setFriction(0.7).setRestitution(0.08), body);
+    // One hull for a convex piece; a compound of hulls for the arch, whose
+    // notch has to stay open for the tongue in its hole.
+    for (const points of pieceHulls(spec)) {
+      const hull = RAPIER.ColliderDesc.convexHull(points);
+      if (!hull) throw new Error(`could not build a collider for the ${spec.kind}`);
+      world.createCollider(hull.setDensity(900).setFriction(0.7).setRestitution(0.08), body);
+    }
     return { index, spec, body, home, mesh: null as unknown as Mesh };
   });
 

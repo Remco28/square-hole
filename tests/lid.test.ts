@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { BufferGeometry } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LID_R, LID_T, SQUARE_HOLE, U } from '../src/config';
-import { holeCentres, lidGeometry, pailGeometry, pieceGeometry } from '../src/geometry/bodies';
+import { holeCentres, lidGeometry, lidRimGeometry, pailGeometry, pieceGeometry } from '../src/geometry/bodies';
 import { SHAPES } from '../src/geometry/profiles';
 import { createSim } from '../src/sim/world';
 
@@ -43,6 +43,7 @@ describe('generated solids', () => {
   it('winds every solid outwards', () => {
     expect(signedVolume(lidGeometry())).toBeGreaterThan(0);
     expect(signedVolume(pailGeometry())).toBeGreaterThan(0);
+    expect(signedVolume(lidRimGeometry())).toBeGreaterThan(0);
     for (const spec of SHAPES) {
       expect(signedVolume(pieceGeometry(spec)), `${spec.label} winding`).toBeGreaterThan(0);
     }
@@ -81,14 +82,16 @@ describe('the assembled lid', () => {
     for (const hole of holeCentres) {
       expect(shootDown(hole.x, hole.z), `${hole.kind} hole should be open`).toBeLessThan(0.05);
     }
-    expect(shootDown(0, 0)).toBeGreaterThan(0.8);
+    // Between the rectangle, the triangle and the square: plate, not hole.
+    expect(shootDown(U(12), U(-15))).toBeGreaterThan(0.8);
     expect(shootDown(U(70), 0)).toBeGreaterThan(0.8);
 
     // The square hole really is the size the fit tests assume.
+    const square = holeCentres.find((hole) => hole.kind === 'square')!;
     const open: number[] = [];
     for (let i = -160; i <= 160; i++) {
       const dx = i * 0.001;
-      if (shootDown(U(42 * Math.cos(Math.PI / 2)) + dx, U(42)) < 0.05) open.push(dx);
+      if (shootDown(square.x + dx, square.z) < 0.05) open.push(dx);
     }
     // Within one step of the 1 mm ray spacing.
     expect(Math.max(...open) - Math.min(...open)).toBeCloseTo(U(SQUARE_HOLE), 2);
