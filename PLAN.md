@@ -87,6 +87,27 @@ piece 3 mm off centre in four directions, into its own hole and the square one.
 A 4 mm square-hole clearance was tried and rejected: it lets a rectangle turned
 45 degrees through, which is a rule the game relies on.
 
+## November 30, later: a first-visitor review
+
+Three rounds of AI readers used the game cold in a real browser (phone and
+laptop visitors, a visual-polish and an accessibility specialist), with each
+round's ratings and fixes audited by a second model. What changed, and why:
+
+- **Aim at the lid, not at the carried piece.** A held piece rides 20 mm up and
+  the camera looks down at a slant, so a piece that looked over a hole landed
+  10 to 13 mm short, more than any hole forgives. The pointer now aims at the
+  lid's face, and the held piece's outline is drawn on whatever it is over.
+  This, not the clearance, was most of "the holes are too tight".
+- **Tap carries, click arrives.** On touch the second tap carries the piece to
+  the tap and drops it there. A click or drag-release waits until the piece
+  has caught up with the pointer, and the click itself says where to drop.
+- **Instructions under the game, per device**, changing while a piece is held.
+- **Owner decisions:** no progress count, nothing at the end (rule: it just
+  sits there until Reset), and no reaction from a piece that does not fit.
+
+The review's record (ledger, reports, and a summary page) was kept in
+`review-loop/`, outside git.
+
 The sections below retain the original design history; the current dimensions
 and interaction behavior live in `src/config.ts` and `README.md`.
 

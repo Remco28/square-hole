@@ -21,6 +21,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
+  Quaternion,
   Plane,
   PMREMGenerator,
   Raycaster,
@@ -48,7 +49,7 @@ import {
   U,
 } from '../config';
 import { counterSize, lidGeometry, lidRimGeometry, pailGeometry, pieceGeometry } from '../geometry/bodies';
-import { bbox, extent, type ShapeSpec } from '../geometry/profiles';
+import { bbox, type ShapeSpec } from '../geometry/profiles';
 import type { Piece } from '../sim/world';
 
 /**
@@ -566,15 +567,25 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
     scene.add(flat);
   }
 
-  // The highest thing any part of the piece is over, judged by its reach from
-  // its centre, so the outline stays on the rim while an edge still overhangs it.
-  const surfaceBelow = (piece: Piece, x: number, z: number): number => {
-    const reach = U(extent(piece.spec.outline) / 2);
-    const r = Math.hypot(x, z);
-    if (r + reach < U(LID_RIM_INNER_R)) return LID_TOP_Y;
-    if (r - reach < U(LID_R)) return LID_TOP_Y + U(LID_RIM_H);
+  // The highest thing any part of the piece is over, judged by where its
+  // turned corners actually are, so the outline stays on the rim while any
+  // corner still overhangs it and leaves it as soon as none does.
+  const corner = new Vector3();
+  const surfaceBelow = (piece: Piece, at: Vector3, turn: Quaternion): number => {
+    let nearest = Infinity;
+    let furthest = 0;
+    for (const p of piece.spec.outline) {
+      corner.set(U(p.x), 0, U(p.y)).applyQuaternion(turn).add(at);
+      const r = Math.hypot(corner.x, corner.z);
+      nearest = Math.min(nearest, r);
+      furthest = Math.max(furthest, r);
+    }
+    if (furthest < U(LID_RIM_INNER_R)) return LID_TOP_Y;
+    if (nearest < U(LID_R)) return LID_TOP_Y + U(LID_RIM_H);
     return 0;
   };
+  const heldAt = new Vector3();
+  const heldTurn = new Quaternion();
 
   const sync = (list: Piece[], held: Piece | null = null): void => {
     for (const [piece, flat] of landing) flat.visible = piece === held;
@@ -582,8 +593,10 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
       const flat = landing.get(held);
       const at = held.body.translation();
       const turn = held.body.rotation();
-      flat?.position.set(at.x, surfaceBelow(held, at.x, at.z) + U(0.3), at.z);
-      flat?.quaternion.set(turn.x, turn.y, turn.z, turn.w);
+      heldAt.set(at.x, 0, at.z);
+      heldTurn.set(turn.x, turn.y, turn.z, turn.w);
+      flat?.position.set(at.x, surfaceBelow(held, heldAt, heldTurn) + U(0.3), at.z);
+      flat?.quaternion.copy(heldTurn);
     }
     for (const piece of list) {
       const translation = piece.body.translation();
