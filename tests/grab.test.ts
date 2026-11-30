@@ -120,7 +120,36 @@ describe('touch pickup and recovery', () => {
     send('pointerdown');
     send('pointermove', 40, 0);
     send('pointerup');
+    // It lets go once it has caught up with the pointer, not before.
+    expect(grabber.holding).toBe(piece);
+    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
     expect(grabber.holding).toBeNull();
+    sim.world.free();
+  });
+
+  it('carries a quickly clicked piece all the way to the pointer before dropping it', async () => {
+    const sim = await createSim();
+    const piece = sim.pieces[0]!;
+    vi.stubGlobal('window', new EventTarget());
+    const element = new EventTarget();
+    const home = { x: piece.home.x, z: piece.home.z };
+    const far = { x: 0.5, z: -0.6 };
+    const grabber = new Grabber({ element: element as HTMLElement, pick: () => piece, atY: (x: number) => (x === 99 ? far : home) });
+    const send = (type: string, x = 0) => {
+      const event = new Event(type);
+      Object.assign(event, { pointerId: 1, clientX: x, clientY: 0, button: 0, pointerType: 'mouse' });
+      element.dispatchEvent(event);
+    };
+    // Click the piece, then click far away with no time in between.
+    send('pointerdown');
+    send('pointerup');
+    send('pointermove', 99);
+    send('pointerdown', 99);
+    send('pointerup', 99);
+    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
+    expect(grabber.holding).toBeNull();
+    const at = piece.body.translation();
+    expect(Math.hypot(at.x - far.x, at.z - far.z)).toBeLessThan(0.01);
     sim.world.free();
   });
 
