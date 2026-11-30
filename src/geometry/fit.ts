@@ -150,3 +150,80 @@ export function fitWindow(piece: Vec2[], hole: Vec2[], stepDeg = 0.25): number[]
   }
   return angles;
 }
+
+/** The convex hull of a point set, counter-clockwise (Andrew's monotone chain). */
+export function convexHull(points: Vec2[]): Vec2[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (sorted.length < 3) return sorted;
+  const cross = (o: Vec2, a: Vec2, b: Vec2) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = (list: Vec2[]) => {
+    const out: Vec2[] = [];
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 1e-12) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
+}
+
+function inside(point: Vec2, poly: Vec2[]): boolean {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
+      hit = !hit;
+    }
+  }
+  return hit;
+}
+
+function segmentDistance(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length < 1e-18 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function crosses(a: Vec2[], b: Vec2[]): boolean {
+  const side = (o: Vec2, p: Vec2, q: Vec2) => Math.sign((p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x));
+  for (let i = 0; i < a.length; i++) {
+    const p1 = a[i];
+    const p2 = a[(i + 1) % a.length];
+    for (let j = 0; j < b.length; j++) {
+      const q1 = b[j];
+      const q2 = b[(j + 1) % b.length];
+      if (side(p1, p2, q1) * side(p1, p2, q2) < 0 && side(q1, q2, p1) * side(q1, q2, p2) < 0) return true;
+    }
+  }
+  return false;
+}
+
+function boundaryDistance(p: Vec2, poly: Vec2[]): number {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) best = Math.min(best, segmentDistance(p, poly[i], poly[(i + 1) % poly.length]));
+  return best;
+}
+
+/**
+ * How much room a piece has in a hole as placed, for holes that are not
+ * convex — the arch's, with its tongue — where `slack` does not apply.
+ *
+ * Positive is the narrowest gap between the two outlines with the piece wholly
+ * inside the hole; negative means some part of the piece is outside it. For
+ * two simple polygons whose boundaries do not cross, the narrowest gap is
+ * always from a vertex of one to an edge of the other, which is all this
+ * measures.
+ */
+export function clearance(piece: Vec2[], hole: Vec2[]): number {
+  for (const p of piece) if (!inside(p, hole)) return -boundaryDistance(p, hole);
+  for (const q of hole) if (inside(q, piece)) return -boundaryDistance(q, piece);
+  if (crosses(piece, hole)) return 0;
+  let best = Infinity;
+  for (const p of piece) best = Math.min(best, boundaryDistance(p, hole));
+  for (const q of hole) best = Math.min(best, boundaryDistance(q, piece));
+  return best;
+}

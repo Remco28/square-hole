@@ -27,6 +27,12 @@ export const PAIL_WALL = 3;
 export const PAIL_DEPTH = 120;
 export const LID_R = 88;
 /**
+ * The lid in the video is a recessed panel inside a raised rim. The rim stands
+ * this far above the panel, which is the face the holes are cut into.
+ */
+export const LID_RIM_H = 5;
+export const LID_RIM_INNER_R = 77;
+/**
  * The plate's thickness, and the most important number in the game.
  *
  * A thin lid is a trap. A piece that tips on impact can self-lock in the bore —
@@ -75,8 +81,11 @@ export const SQUARE_HOLE = SQUARE_SIDE + CLEARANCE;
 /** Prism thickness. Flat pieces are what makes these holes a silhouette puzzle. */
 export const PIECE_T = 18;
 
-/** The circle the five holes sit on. */
-export const HOLE_RING_R = 42;
+/**
+ * The lid's hole layout grid, in toy millimetres. The holes sit in three rows
+ * like the toy in the video; `profiles.ts` places each one in grid units.
+ */
+export const HOLE_SPACING = 38;
 
 /**
  * How high a carried piece rides above the lid's top face. Kept short so the
@@ -95,7 +104,7 @@ export const COUNTER_HALF = U(300);
 export const LID_BOTTOM_Y = U(PAIL_DEPTH);
 export const LID_TOP_Y = LID_BOTTOM_Y + U(LID_T);
 export const CARRY_Y = LID_TOP_Y + U(CARRY_LIFT);
-export const SPAWN_R = U(170);
+export const SPAWN_R = U(188);
 
 /**
  * How thick the pail's own floor is, below the counter's surface.

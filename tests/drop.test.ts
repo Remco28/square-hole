@@ -57,7 +57,10 @@ describe('the square hole takes everything', () => {
   const permutations = (remaining: ShapeKind[]): ShapeKind[][] => remaining.length === 0
     ? [[]]
     : remaining.flatMap((kind, i) => permutations(remaining.filter((_, j) => i !== j)).map(tail => [kind, ...tail]));
-  const orders = permutations(kinds);
+  // Six pieces make 720 orders, too many to drop every one. Taking every
+  // twelfth gives each piece ten rounds as the first one in, with a spread of
+  // what lands on top of it, while the suite stays quick.
+  const orders = permutations(kinds).filter((_, i) => i % 12 === 0);
   it.each(orders.map(order => [order.join(', '), order] as const))(
     'has room for the whole round: %s', (_label, order) => {
       sim.reset();
@@ -100,8 +103,8 @@ describe('the square hole takes everything', () => {
     expect(drop('square', 'square', 45)).toBe(false);
   });
 
-  it('refuses a house turned across the hole', () => {
-    expect(drop('house', 'square', 45)).toBe(false);
+  it('refuses an arch turned across the hole', () => {
+    expect(drop('arch', 'square', 45)).toBe(false);
   });
 });
 
@@ -111,7 +114,8 @@ describe('the other holes still mean something', () => {
     ['rectangle', 'rectangle'],
     ['circle', 'circle'],
     ['triangle', 'triangle'],
-    ['house', 'house'],
+    ['semicircle', 'semicircle'],
+    ['arch', 'arch'],
   ] as const)('takes the %s piece in its own hole', (kind, hole) => {
     expect(drop(kind, hole, 0)).toBe(true);
   });
@@ -126,6 +130,9 @@ describe('the other holes still mean something', () => {
     expect(drop('square', 'rectangle')).toBe(false);
     expect(drop('rectangle', 'circle')).toBe(false);
     expect(drop('circle', 'triangle')).toBe(false);
-    expect(drop('house', 'circle')).toBe(false);
+    expect(drop('triangle', 'circle')).toBe(false);
+    expect(drop('arch', 'circle')).toBe(false);
+    expect(drop('arch', 'rectangle')).toBe(false);
+    expect(drop('square', 'arch')).toBe(false);
   });
 });

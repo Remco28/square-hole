@@ -1,6 +1,12 @@
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three';
 import type { Vec2 } from './profiles';
 
+interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
 /**
  * Builds the platonic solids this toy is made of: a prism whose cross-section is
  * one outline, or a plate punctuated by hole outlines.
@@ -30,9 +36,23 @@ export interface Profile {
   centre: Vec2;
   /** Stacked rings, top first. Two or more. */
   rings: Ring[];
-  /** Share normals around the outline: true for round profiles, false for faceted. */
-  smooth?: boolean;
+  /**
+   * An exact outline for a ring's `expand`, in world metres, with the same
+   * vertex count as `points`. Without it a ring is `points` scaled about the
+   * centre, which only reads as an offset for convex outlines.
+   */
+  offset?: (expand: number) => Vec2[];
+  /**
+   * Share normals between stacked rings, so a ring of bevels reads as one
+   * rounded edge. Around the outline, corners sharper than `CREASE_DEG` always
+   * stay crisp and gentler ones are always smoothed, so a circle is round and a
+   * semicircle is round with a sharp flat side.
+   */
+  roundEdges?: boolean;
 }
+
+/** A turn sharper than this between two outline edges is a crease, not a curve. */
+const CREASE_DEG = 25;
 
 const signedArea = (points: Vec2[]): number => {
   let total = 0;
@@ -63,6 +83,23 @@ function inradius(points: Vec2[]): number {
   return Math.max(best, 1e-6);
 }
 
+/** Which outline vertices are corners rather than samples along a curve. */
+function creases(points: Vec2[]): boolean[] {
+  const n = points.length;
+  const limit = Math.cos((CREASE_DEG * Math.PI) / 180);
+  return points.map((p, i) => {
+    const a = points[(i + n - 1) % n];
+    const b = points[(i + 1) % n];
+    const ux = p.x - a.x;
+    const uy = p.y - a.y;
+    const vx = b.x - p.x;
+    const vy = b.y - p.y;
+    const lengths = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+    if (lengths < 1e-18) return true;
+    return (ux * vx + uy * vy) / lengths < limit;
+  });
+}
+
 export function buildSolid(outer: Profile, holes: Profile[] = []): BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
@@ -80,6 +117,19 @@ export function buildSolid(outer: Profile, holes: Profile[] = []): BufferGeometr
   // three's triangulator expects a counter-clockwise outline with clockwise holes.
   const wound = profiles.map((p, i) => wind(p.points, i > 0));
 
+  /** One ring's outline, placed in the parent's plane. */
+  const ringOutline = (index: number, ring: Ring): Vec3[] => {
+    const profile = profiles[index];
+    let local: Vec2[];
+    if (profile.offset) {
+      local = wind(profile.offset(ring.expand), index > 0);
+    } else {
+      const scale = 1 + ring.expand / inradius(wound[index]);
+      local = wound[index].map((p) => ({ x: p.x * scale, y: p.y * scale }));
+    }
+    return local.map((p) => ({ x: profile.centre.x + p.x, y: ring.y, z: profile.centre.y + p.y }));
+  };
+
   // --- end caps ---------------------------------------------------------------
   // Caps get their own vertices so the rim between a wall and a face stays sharp.
   for (const cap of ['top', 'bottom'] as const) {
@@ -88,14 +138,10 @@ export function buildSolid(outer: Profile, holes: Profile[] = []): BufferGeometr
     const lookup: number[] = [];
 
     profiles.forEach((profile, index) => {
-      const local = wound[index];
       const ring = cap === 'top' ? profile.rings[0] : profile.rings[profile.rings.length - 1];
-      const scale = 1 + ring.expand / inradius(local);
-      const face = local.map((point) => {
-        const x = profile.centre.x + point.x * scale;
-        const z = profile.centre.y + point.y * scale;
-        lookup.push(vertex(x, ring.y, z));
-        return new Vector2(x, z);
+      const face = ringOutline(index, ring).map((p) => {
+        lookup.push(vertex(p.x, p.y, p.z));
+        return new Vector2(p.x, p.z);
       });
       if (index === 0) contour.push(...face);
       else holeContours.push(face);
@@ -110,45 +156,32 @@ export function buildSolid(outer: Profile, holes: Profile[] = []): BufferGeometr
   }
 
   // --- side walls -------------------------------------------------------------
+  // A crease gets a vertex per side, so each flat wall keeps its own normal and
+  // the piece reads as a moulded block rather than a blob; a curve shares one.
+  // Index ranges of each hole's last band: the straight bore below the flare.
+  const bores: [number, number][] = [];
   profiles.forEach((profile, index) => {
-    const local = wound[index];
-    const n = local.length;
-    const rings = profile.rings.map((ring) => {
-      const scale = 1 + ring.expand / inradius(local);
-      return local.map((point) => ({
-        x: profile.centre.x + point.x * scale,
-        y: ring.y,
-        z: profile.centre.y + point.y * scale,
-      }));
-    });
-
-    if (profile.smooth) {
-      const ringIndices = rings.map((ring) => ring.map((p) => vertex(p.x, p.y, p.z)));
-      for (let r = 0; r < rings.length - 1; r++) {
-        for (let i = 0; i < n; i++) {
-          const j = (i + 1) % n;
-          quad(ringIndices[r][i], ringIndices[r][j], ringIndices[r + 1][j], ringIndices[r + 1][i]);
-        }
-      }
-      return;
-    }
-
-    // Faceted profiles get a vertex per corner per band, so each flat wall keeps
-    // its own normal and the piece reads as a moulded block rather than a blob.
+    const crease = creases(wound[index]);
+    const n = crease.length;
+    const rings = profile.rings.map((ring) => ringOutline(index, ring));
+    const corners = (ring: Vec3[]) =>
+      ring.map((p, i) => {
+        const shared = vertex(p.x, p.y, p.z);
+        return { into: shared, out: crease[i] ? vertex(p.x, p.y, p.z) : shared };
+      });
+    const shared = profile.roundEdges ? rings.map(corners) : null;
     for (let r = 0; r < rings.length - 1; r++) {
+      const isBore = index > 0 && r === rings.length - 2;
+      if (isBore) bores.push([indices.length, 0]);
+      // Without rounded edges every band gets its own vertices, so the bevels
+      // stay crisp instead of shading the whole wall.
+      const top = shared ? shared[r] : corners(rings[r]);
+      const bottom = shared ? shared[r + 1] : corners(rings[r + 1]);
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
-        const a = rings[r][i];
-        const b = rings[r][j];
-        const c = rings[r + 1][j];
-        const d = rings[r + 1][i];
-        quad(
-          vertex(a.x, a.y, a.z),
-          vertex(b.x, b.y, b.z),
-          vertex(c.x, c.y, c.z),
-          vertex(d.x, d.y, d.z),
-        );
+        quad(top[i].out, top[j].into, bottom[j].into, bottom[i].out);
       }
+      if (isBore) bores[bores.length - 1][1] = indices.length;
     }
   });
 
@@ -160,6 +193,18 @@ export function buildSolid(outer: Profile, holes: Profile[] = []): BufferGeometr
   }
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   geometry.setIndex(indices);
+  // Group 1 is the straight bore of each hole, so a renderer can shade the
+  // inside of the holes apart from the faces and the countersinks without the
+  // collider knowing anything about it.
+  if (bores.length) {
+    let from = 0;
+    for (const [start, end] of bores) {
+      if (start > from) geometry.addGroup(from, start - from, 0);
+      geometry.addGroup(start, end - start, 1);
+      from = end;
+    }
+    if (from < indices.length) geometry.addGroup(from, indices.length - from, 0);
+  }
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;

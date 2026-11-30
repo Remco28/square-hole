@@ -1,6 +1,7 @@
 import {
   ACESFilmicToneMapping,
   BackSide,
+  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   CircleGeometry,
@@ -8,6 +9,7 @@ import {
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
+  Group,
   HemisphereLight,
   Mesh,
   MeshPhysicalMaterial,
@@ -37,13 +39,16 @@ import {
   PAIL_WALL,
   U,
 } from '../config';
-import { counterSize, lidGeometry, pailGeometry, pieceGeometry } from '../geometry/bodies';
+import { counterSize, lidGeometry, lidRimGeometry, pailGeometry, pieceGeometry } from '../geometry/bodies';
+import { bbox, type ShapeSpec } from '../geometry/profiles';
 import type { Piece } from '../sim/world';
 
 /**
- * Stylised rather than photo-real: a moulded white lid over a pale pail on a
- * speckled counter. The look exists to make the hole silhouettes read instantly,
- * because reading the silhouette is the entire game.
+ * Modelled on the toy in the original video: a white tub with a printed label
+ * and a strap handle, a raised-rim lid with a recessed panel, red painted
+ * blocks, all on grey speckled carpet. Stylised rather than photo-real; the
+ * look exists to make the hole silhouettes read instantly, because reading the
+ * silhouette is the entire game.
  */
 
 export interface Viewer {
@@ -76,14 +81,16 @@ export interface Viewer {
  * rest on the counter around a pail that is roughly nine times their thickness,
  * so a shallow view puts the pail between the camera and the far pieces and they
  * cannot be picked up at all. At this angle the counter is visible all the way
- * round and every piece stays in arm's reach.
+ * round and every piece stays in arm's reach, while the tub's label and strap
+ * still show the way they do in the video. Lower than this and the two pieces
+ * at the back start to hide behind the tub.
  */
 const CAMERA = {
   distance: 6.2,
-  elevationDeg: 74,
+  elevationDeg: 66,
   azimuthDeg: 22,
   fov: 40,
-  lookAt: new Vector3(0, 0.45, 0),
+  lookAt: new Vector3(0, 0.2, 0),
 };
 
 function plasticGrain(): CanvasTexture {
@@ -108,6 +115,188 @@ function plasticGrain(): CanvasTexture {
   texture.repeat.set(3, 3);
   texture.anisotropy = 4;
   return texture;
+}
+
+const seeded = (start: number) => {
+  let seed = start;
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+};
+
+const canvas2d = (width: number, height: number) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no 2d context');
+  return { canvas, ctx };
+};
+
+/** Grey salt-and-pepper carpet, like the floor the toy sits on in the video. */
+function carpet(): CanvasTexture {
+  const size = 512;
+  const { canvas, ctx } = canvas2d(size, size);
+  ctx.fillStyle = '#8b8986';
+  ctx.fillRect(0, 0, size, size);
+  const random = seeded(29);
+  const tones = ['#3f3d3b', '#55524f', '#6d6a66', '#b4b1ac', '#cfccc7', '#e2dfda'];
+  for (let i = 0; i < 26000; i++) {
+    ctx.fillStyle = tones[Math.floor(random() * tones.length)];
+    const r = 0.6 + random() * 1.6;
+    ctx.beginPath();
+    ctx.arc(random() * size, random() * size, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.repeat.set(26, 26);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/**
+ * The tub's printed band: rows of little coloured toy shapes and grey lines
+ * that read as small print from across the room. Deliberately generic: no
+ * words and no brand, just the impression of a retail label.
+ */
+function label(): CanvasTexture {
+  const { canvas, ctx } = canvas2d(2048, 256);
+  ctx.fillStyle = '#f3f2ef';
+  ctx.fillRect(0, 0, 2048, 256);
+  const random = seeded(5);
+  const colours = ['#d8382e', '#f2b51f', '#2f6fc0', '#3a9c52', '#8d4fb5', '#f07d23'];
+  const shape = (kind: number, x: number, y: number, size: number) => {
+    ctx.beginPath();
+    if (kind === 0) ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+    else if (kind === 1) ctx.rect(x - size / 2, y - size / 2, size, size);
+    else if (kind === 2) {
+      ctx.moveTo(x, y - size / 2);
+      ctx.lineTo(x + size / 2, y + size / 2);
+      ctx.lineTo(x - size / 2, y + size / 2);
+    } else {
+      ctx.arc(x, y + size / 4, size / 2, Math.PI, 0);
+    }
+    ctx.fill();
+  };
+  // Coloured rules top and bottom, so the band reads as a label at a glance.
+  ctx.fillStyle = '#2f6fc0';
+  ctx.fillRect(0, 0, 2048, 14);
+  ctx.fillRect(0, 242, 2048, 14);
+  // Four panels round the tub, each a cluster of shapes beside a block of "print".
+  for (let panel = 0; panel < 4; panel++) {
+    const left = panel * 512;
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = colours[Math.floor(random() * colours.length)];
+      shape(Math.floor(random() * 4), left + 50 + (i % 4) * 52 + random() * 10, 62 + Math.floor(i / 4) * 58, 40 + random() * 8);
+    }
+    ctx.fillStyle = '#3e4350';
+    ctx.fillRect(left + 270, 70, 200, 22);
+    ctx.fillStyle = '#8e9199';
+    for (let line = 0; line < 3; line++) ctx.fillRect(left + 270, 112 + line * 22, 130 + random() * 70, 10);
+    for (let dot = 0; dot < 3; dot++) {
+      ctx.fillStyle = colours[(panel + dot) % colours.length];
+      ctx.beginPath();
+      ctx.arc(left + 290 + dot * 52, 204, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.wrapS = RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/**
+ * The grooves cut into the video's blocks: a cross on the cube's faces and
+ * two lengthwise lines on the bar. Painted on rather than modelled, so the
+ * collider stays the plain prism the fit tests reason about.
+ */
+function grooves(spec: ShapeSpec): Mesh[] {
+  if (spec.kind !== 'square' && spec.kind !== 'rectangle') return [];
+  const box = bbox(spec.outline);
+  const inset = 0.6;
+  const width = U(box.width - inset);
+  const depth = U(box.height - inset);
+  const px = 256;
+  const { canvas, ctx } = canvas2d(px, Math.round((px * depth) / width));
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  // A lighter worn face inside each groove, with the cut itself in shadow.
+  ctx.fillStyle = 'rgba(255, 150, 90, 0.22)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(70, 6, 4, 0.75)';
+  ctx.lineWidth = w * 0.045;
+  ctx.beginPath();
+  if (spec.kind === 'square') {
+    ctx.moveTo(w / 2, 0);
+    ctx.lineTo(w / 2, h);
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+  } else {
+    for (const x of [w / 3, (2 * w) / 3]) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+    }
+  }
+  ctx.stroke();
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  const material = new MeshStandardMaterial({
+    map: texture,
+    transparent: true,
+    roughness: 0.6,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const lift = U(PIECE_T) / 2 + 0.0004;
+  return [1, -1].map((side) => {
+    const face = new Mesh(new PlaneGeometry(width, depth), material);
+    face.rotation.x = -side * Math.PI / 2;
+    face.position.y = side * lift;
+    face.name = `grooves-${spec.kind}`;
+    return face;
+  });
+}
+
+/**
+ * A flat strap of rectangular section following `path`, with `across` giving
+ * the strap's width direction at each sample.
+ */
+function strap(path: Vector3[], across: Vector3[], outward: Vector3[], width: number, thickness: number): BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  // Four corners per sample: inner-low, inner-high, outer-high, outer-low.
+  path.forEach((p, i) => {
+    const a = across[i].clone().multiplyScalar(width / 2);
+    const o = outward[i].clone().multiplyScalar(thickness);
+    for (const corner of [
+      p.clone().sub(a),
+      p.clone().add(a),
+      p.clone().add(a).add(o),
+      p.clone().sub(a).add(o),
+    ]) positions.push(corner.x, corner.y, corner.z);
+  });
+  for (let i = 0; i < path.length - 1; i++) {
+    for (let side = 0; side < 4; side++) {
+      const a = i * 4 + side;
+      const b = i * 4 + ((side + 1) % 4);
+      const c = b + 4;
+      const d = a + 4;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
@@ -161,9 +350,10 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
   scene.add(sun);
 
   // --- the counter, which doubles as the pail's floor ---------------------------
+  const floor = carpet();
   const counter = new Mesh(
     new PlaneGeometry(counterSize * 4, counterSize * 4),
-    new MeshStandardMaterial({ color: 0xaaa397, roughness: 0.96, metalness: 0 }),
+    new MeshStandardMaterial({ map: floor, bumpMap: floor, bumpScale: 0.6, roughness: 1, metalness: 0 }),
   );
   counter.rotation.x = -Math.PI / 2;
   counter.position.y = -0.001;
@@ -173,7 +363,7 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
 
   const grain = plasticGrain();
   const plastic = new MeshPhysicalMaterial({
-    color: 0xf5f2e9,
+    color: 0xf6f6f4,
     roughness: 0.38,
     metalness: 0,
     clearcoat: 0.5,
@@ -184,7 +374,7 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
   const pail = new Mesh(
     pailGeometry(),
     new MeshPhysicalMaterial({
-      color: 0xe8e4d8,
+      color: 0xf2f2f0,
       roughness: 0.42,
       metalness: 0,
       clearcoat: 0.4,
@@ -224,12 +414,92 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
   scene.add(pailFloor);
 
   // --- the lid ------------------------------------------------------------------
-  const lid = new Mesh(lidGeometry(), plastic);
+  // The panel the holes are cut in is a cooler grey than the rim, and the
+  // bores are shaded down so the cut edges read crisp, as on the real lid.
+  const panel = new MeshPhysicalMaterial({
+    color: 0xe3e5e9,
+    roughness: 0.45,
+    metalness: 0,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.6,
+  });
+  const bores = new MeshStandardMaterial({ color: 0x7d8087, roughness: 0.7, metalness: 0 });
+  const lid = new Mesh(lidGeometry(), [panel, bores]);
   lid.position.y = LID_TOP_Y;
   lid.castShadow = true;
   lid.receiveShadow = true;
   lid.name = 'lid';
   scene.add(lid);
+
+  const rim = new Mesh(lidRimGeometry(), plastic);
+  rim.position.y = LID_TOP_Y;
+  rim.castShadow = true;
+  rim.receiveShadow = true;
+  rim.name = 'lidRim';
+  scene.add(rim);
+
+  // --- the tub's label and handle (visual only) ---------------------------------
+  const band = new Mesh(
+    new CylinderGeometry(U(PAIL_OUTER_R + 0.15), U(PAIL_OUTER_R + 0.15), U(PAIL_DEPTH * 0.5), 96, 1, true),
+    new MeshPhysicalMaterial({ map: label(), roughness: 0.35, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  );
+  band.position.y = U(PAIL_DEPTH * 0.46);
+  band.receiveShadow = true;
+  band.name = 'label';
+  scene.add(band);
+
+  // A flexible strap hinged high on either side: it runs down the wall and
+  // lies on the carpet round the front of the tub, the way it does in the
+  // video. Visual only; it never collides.
+  const handle = new Group();
+  handle.name = 'handle';
+  const front = (CAMERA.azimuthDeg * Math.PI) / 180;
+  const hingeY = U(PAIL_DEPTH - 14);
+  const wallR = U(PAIL_OUTER_R + 1);
+  const floorR = U(PAIL_OUTER_R + 17);
+  const lie = U(0.9);
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const path: Vector3[] = [];
+  const outward: Vector3[] = [];
+  const steps = 160;
+  for (let i = 0; i <= steps; i++) {
+    const phi = -Math.PI / 2 + (i / steps) * Math.PI;
+    // 0 at the hinges, 1 at the front.
+    const u = Math.cos(phi);
+    const angle = front + phi;
+    const radial = new Vector3(Math.sin(angle), 0, Math.cos(angle));
+    const down = smooth(0, 0.55, u);
+    const onFloor = smooth(0.45, 0.8, u);
+    const wallY = hingeY - (hingeY - U(8)) * down;
+    const y = wallY + (lie - wallY) * onFloor;
+    const r = wallR + (floorR - wallR) * onFloor;
+    path.push(radial.clone().multiplyScalar(r).setY(y));
+    outward.push(radial.clone().lerp(new Vector3(0, 1, 0), onFloor).normalize());
+  }
+  const across = path.map((_, i) => {
+    const next = path[Math.min(i + 1, steps)];
+    const prev = path[Math.max(i - 1, 0)];
+    const tangent = next.clone().sub(prev).normalize();
+    return new Vector3().crossVectors(outward[i], tangent).normalize();
+  });
+  const strapMesh = new Mesh(strap(path, across, outward, U(11), U(1.8)), plastic.clone());
+  // The strap's winding depends on which way the curve runs; draw both faces.
+  (strapMesh.material as MeshPhysicalMaterial).side = DoubleSide;
+  strapMesh.castShadow = true;
+  strapMesh.receiveShadow = true;
+  handle.add(strapMesh);
+  for (const end of [path[0], path[steps]]) {
+    const hinge = new Mesh(new CylinderGeometry(U(5.5), U(5.5), U(3), 24), plastic);
+    const radial = new Vector3(end.x, 0, end.z).normalize();
+    hinge.position.copy(radial.clone().multiplyScalar(U(PAIL_OUTER_R + 1.2)).setY(end.y));
+    hinge.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), radial);
+    hinge.castShadow = true;
+    handle.add(hinge);
+  }
+  scene.add(handle);
 
   // Snap-fit seam and foot ring; the rounded lid edge is part of its mesh.
   for (const [radius, tube, height] of [
@@ -246,11 +516,13 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
 
   // --- the pieces ---------------------------------------------------------------
   for (const piece of pieces) {
+    // Red painted wood: satin, with the grain just showing through the paint.
     const mesh = new Mesh(
       pieceGeometry(piece.spec),
-      new MeshPhysicalMaterial({ color: new Color(piece.spec.color), roughness: 0.36, metalness: 0,
-        clearcoat: 0.3, clearcoatRoughness: 0.4, bumpMap: grain, bumpScale: 0.0015 }),
+      new MeshPhysicalMaterial({ color: new Color(piece.spec.color), roughness: 0.48, metalness: 0,
+        clearcoat: 0.25, clearcoatRoughness: 0.5, bumpMap: grain, bumpScale: 0.002 }),
     );
+    for (const face of grooves(piece.spec)) mesh.add(face);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = `piece-${piece.spec.kind}`;

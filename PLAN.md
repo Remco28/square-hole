@@ -14,6 +14,41 @@ Location: `~/Dev/square-hole` · Frontend-only SPA · No backend · No build ste
   five pieces visible around the deeper pail.
 - Carry lift is 20 mm and the hole lead-in is 5 mm deep for gentler seating.
 
+## November 29: matching the original video
+
+The toy now follows the one in the Short it is credited to:
+
+- **Six pieces, six holes**, laid out like the video's lid: square and
+  semicircle along the back, circle, rectangle and triangle across the middle,
+  the arch (a bridge block) at the front. The house is gone; it was never in
+  the video. All pieces are red, like the painted wooden blocks.
+- **Proportions.** The video's semicircle and arch are far wider than its square
+  and go in on edge. Pieces here are only ever turned flat, so those two are
+  scaled until their flat silhouette fits the 28 mm square hole. Corrected for
+  the video's oblique camera, its triangle is close to equilateral, which also
+  keeps it out of the round hole, and its arch is deeper than it looks.
+- **The arch is the first concave piece.** Its collider is a compound of convex
+  slices (two legs and a strip over each notch segment), since a single hull
+  would fill the notch. Its hole is an exact offset of the outline rather than a
+  scaled copy, and the countersink stops shrinking the hole's tongue at the
+  hole's own clearance and instead slides it down, so the tongue's tip is
+  chamfered without ever overhanging the bore (`archOutline` in
+  `profiles.ts`). `fit.ts` gained `clearance()` for concave holes; refusals are
+  checked against a hole's convex hull, which is a superset of it.
+- **Cross-fits worth knowing.** The semicircle is small enough to pass the
+  round, rectangle and arch holes too, and the rectangle fits the arch hole's
+  crown. That is a half-disc's nature at this size, not a bug; every refusal the
+  game relies on is in `tests/fit.test.ts` and `tests/drop.test.ts`.
+- **Look.** Grey speckled carpet, a raised lid rim around a cooler grey panel
+  with darker bores, a printed label band (generic shapes, no text or brand),
+  and a strap handle that runs down the tub and lies on the carpet in front.
+  Only the rim is a collider; the label and strap are visual. The camera sits a
+  little lower (66°) so the tub's side shows, and the starting ring moved out
+  to 188 mm so no piece hides behind it.
+- `solid.ts` now finds creases by angle instead of a per-shape `smooth` flag,
+  so a semicircle is round with a sharp flat side, and tags each hole's
+  straight bore as geometry group 1 for shading.
+
 The sections below retain the original design history; the current dimensions
 and interaction behavior live in `src/config.ts` and `README.md`.
 
