@@ -3,6 +3,7 @@ import {
   GRAB_GRAVITY_SCALE,
   LID_TOP_Y,
   GRAB_OMEGA,
+  LID_R,
   PLAY_RADIUS,
   ROTATE_STEP_DEG,
   U,
@@ -265,8 +266,11 @@ export class Grabber implements Substep {
       else if (event.type === 'pointerup') {
         const touch = isTouch(event.pointerType || this.pointerType);
         if (this.dropOnTap && !this.dragged && touch) this.placeAt(event.clientX, event.clientY);
-        else if (this.dropOnTap && !this.dragged) this.drop();
-        else if (!touch && this.dragged) this.drop();
+        // A click or a drag lets go once the piece has caught up with the
+        // pointer: the hand trails it by a tenth of a second, and a quick
+        // click used to drop the piece wherever it had got to.
+        else if (this.dropOnTap && !this.dragged) this.settle();
+        else if (!touch && this.dragged) this.settle();
         else {
           this.latched = true;
           this.carrier = null;
@@ -282,13 +286,20 @@ export class Grabber implements Substep {
    * The finger is lifted by then, so there is nothing to aim above.
    */
   private placeAt(clientX: number, clientY: number): void {
-    const point = this.deps.atY(clientX, clientY, AIM_Y);
+    // On the lid, the tap means the lid's face; anywhere else, the counter.
+    const onLid = this.deps.atY(clientX, clientY, AIM_Y);
+    const point = onLid && Math.hypot(onLid.x, onLid.z) <= U(LID_R) ? onLid : this.deps.atY(clientX, clientY, 0);
     if (!point) {
       this.drop();
       return;
     }
     this.target = point;
     this.offset = { x: 0, z: 0 };
+    this.settle();
+  }
+
+  /** Stops following the pointer, and drops once the piece reaches its target. */
+  private settle(): void {
     this.latched = false;
     this.dropOnTap = false;
     this.carrier = null;

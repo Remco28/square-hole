@@ -124,6 +124,7 @@ async function main(): Promise<void> {
   // --- recording --------------------------------------------------------------
   if (!recorder.supported) {
     recordButton.disabled = true;
+    recordButton.dataset.unsupported = 'true';
     recordButton.textContent = 'No recorder';
     recordButton.title = 'This browser cannot record a canvas stream.';
   }

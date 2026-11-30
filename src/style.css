@@ -42,7 +42,8 @@ body {
 
 #mirror {
   /* Stacked on a phone, the mirror takes whatever height the puzzle leaves. */
-  --side: min(100dvh - min(58dvh, 100vw - 24px) - 90px, 100vw - 24px);
+  /* Never smaller than a third of the height, as it was before. */
+  --side: clamp(min(30dvh, 62vw), 100dvh - min(58dvh, 100vw - 24px) - 84px, 100vw - 24px);
 }
 
 #mirror video {
@@ -98,9 +99,9 @@ body {
   margin: 0;
   padding: 0 12px;
   min-height: 2.9em;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
-  color: #ece8df;
+  color: #f6f3ec;
   text-align: center;
 }
 
@@ -126,8 +127,8 @@ body {
   padding: 9px 12px;
   border: 1px solid rgb(255 255 255 / 14%);
   border-radius: 10px;
-  background: rgb(18 21 26 / 78%);
-  color: #e9e6dd;
+  background: rgb(18 21 26 / 86%);
+  color: #f6f3ec;
   backdrop-filter: blur(7px);
   cursor: pointer;
 }
@@ -143,8 +144,19 @@ body {
   opacity: 0.85;
 }
 
-#rotate-left,
-#rotate-right {
+#toolbar .primary[data-unsupported='true'] {
+  opacity: 0.4;
+}
+
+/* The gold button keeps its own colours under the pointer; the generic hover
+   used to turn it dark behind its dark label right after a click. */
+#toolbar .primary:hover {
+  background: #ebc77f;
+  border-color: #ebc77f;
+}
+
+#toolbar #rotate-left,
+#toolbar #rotate-right {
   display: grid;
   place-items: center;
   padding: 0;
@@ -155,9 +167,12 @@ body {
   background: rgb(34 39 47 / 88%);
 }
 
-#toolbar button:focus-visible {
-  outline: 2px solid #e0b96a;
-  outline-offset: 3px;
+/* Thick and two-toned, so it shows over the pale carpet and the dark buttons alike. */
+#toolbar button:focus-visible,
+#credit:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px rgb(0 0 0 / 70%);
 }
 
 #toolbar .primary {
@@ -182,17 +197,18 @@ body {
 
 /* Side by side when the viewport can afford two squares, stacked when it can't.
    On a phone the mirror shrinks so the puzzle keeps the thumb zone. */
-@media (min-aspect-ratio: 1/1) and (min-width: 720px) {
+/* A phone held sideways is too short to stack them, so it goes side by side too. */
+@media (min-aspect-ratio: 1/1) and (min-width: 720px), (min-aspect-ratio: 3/2) and (max-height: 480px) {
   #app { flex-direction: row; flex-wrap: wrap; }
   .panel,
   #mirror {
-    --side: min(100dvh - 90px, 46vw);
+    --side: min(100dvh - 80px, 46vw);
   }
 }
 
 @media (max-width: 719px) {
   #hint {
-    font-size: 13px;
+    font-size: 14px;
   }
 }
 
@@ -212,7 +228,4 @@ body {
   background: rgb(14 16 20 / 85%);
 }
 
-#credit:focus-visible {
-  outline: 2px solid #e0b96a;
-  outline-offset: 3px;
-}
+

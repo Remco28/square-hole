@@ -48,7 +48,7 @@ import {
   U,
 } from '../config';
 import { counterSize, lidGeometry, lidRimGeometry, pailGeometry, pieceGeometry } from '../geometry/bodies';
-import { bbox, type ShapeSpec } from '../geometry/profiles';
+import { bbox, extent, type ShapeSpec } from '../geometry/profiles';
 import type { Piece } from '../sim/world';
 
 /**
@@ -566,10 +566,13 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
     scene.add(flat);
   }
 
-  const surfaceBelow = (x: number, z: number): number => {
+  // The highest thing any part of the piece is over, judged by its reach from
+  // its centre, so the outline stays on the rim while an edge still overhangs it.
+  const surfaceBelow = (piece: Piece, x: number, z: number): number => {
+    const reach = U(extent(piece.spec.outline) / 2);
     const r = Math.hypot(x, z);
-    if (r < U(LID_RIM_INNER_R)) return LID_TOP_Y;
-    if (r < U(LID_R)) return LID_TOP_Y + U(LID_RIM_H);
+    if (r + reach < U(LID_RIM_INNER_R)) return LID_TOP_Y;
+    if (r - reach < U(LID_R)) return LID_TOP_Y + U(LID_RIM_H);
     return 0;
   };
 
@@ -579,7 +582,7 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
       const flat = landing.get(held);
       const at = held.body.translation();
       const turn = held.body.rotation();
-      flat?.position.set(at.x, surfaceBelow(at.x, at.z) + U(0.3), at.z);
+      flat?.position.set(at.x, surfaceBelow(held, at.x, at.z) + U(0.3), at.z);
       flat?.quaternion.set(turn.x, turn.y, turn.z, turn.w);
     }
     for (const piece of list) {
