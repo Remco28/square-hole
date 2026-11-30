@@ -117,7 +117,6 @@ export const COUNTER_HALF = U(300);
 export const LID_BOTTOM_Y = U(PAIL_DEPTH);
 export const LID_TOP_Y = LID_BOTTOM_Y + U(LID_T);
 export const CARRY_Y = LID_TOP_Y + U(CARRY_LIFT);
-export const SPAWN_R = U(188);
 
 /**
  * How thick the pail's own floor is, below the counter's surface.

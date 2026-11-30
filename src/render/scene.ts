@@ -75,6 +75,8 @@ export interface Viewer {
   project(point: { x: number; y: number; z: number }): { x: number; y: number };
   resize(): void;
   rotateView(steps: number): void;
+  /** Back to the starting view. */
+  resetView(): void;
   /** Escape hatch for live diagnosis from the console (`agent-browser eval`). */
   debug: { scene: Scene; sun: DirectionalLight };
   /** What the pointer ray hits: mesh name, world point, face normal. */
@@ -333,13 +335,14 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
   );
   camera.lookAt(CAMERA.lookAt);
   let viewAngle = azimuth;
-  const rotateView = (steps: number): void => {
-    viewAngle += steps * Math.PI / 6;
+  const placeCamera = (angle: number): void => {
+    viewAngle = angle;
     camera.position.x = CAMERA.lookAt.x + CAMERA.distance * Math.cos(elevation) * Math.sin(viewAngle);
     camera.position.z = CAMERA.lookAt.z + CAMERA.distance * Math.cos(elevation) * Math.cos(viewAngle);
     camera.lookAt(CAMERA.lookAt);
     camera.updateMatrixWorld();
   };
+  const rotateView = (steps: number): void => placeCamera(viewAngle + (steps * Math.PI) / 6);
 
   // --- light --------------------------------------------------------------------
   scene.add(new HemisphereLight(0xeaf0ff, 0x817568, 1.1));
@@ -720,6 +723,7 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
     project,
     resize,
     rotateView,
+    resetView: () => placeCamera(azimuth),
     inspect,
     debug: { scene, sun },
   };

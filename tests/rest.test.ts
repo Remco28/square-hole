@@ -13,7 +13,9 @@ import { createSim, type Sim } from '../src/sim/world';
 let sim: Sim;
 
 beforeAll(async () => {
-  sim = await createSim();
+  // Seeded, so a layout that fails can be replayed.
+  let seed = 11;
+  sim = await createSim(() => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646);
 });
 
 const run = (seconds: number) => {

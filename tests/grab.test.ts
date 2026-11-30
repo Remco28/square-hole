@@ -97,12 +97,19 @@ describe('touch pickup and recovery', () => {
     sim.world.free();
   });
 
-  it('puts a tapped piece back down where it was, rather than holding on to it', async () => {
+  it('puts a tapped piece back down exactly where it was, rather than holding on to it', async () => {
     const sim = await createSim();
     const piece = sim.pieces[0]!;
     vi.stubGlobal('window', new EventTarget());
     const element = new EventTarget();
-    const grabber = new Grabber({ element: element as HTMLElement, pick: () => piece, atY: () => ({ x: piece.home.x, z: piece.home.z }) });
+    const start = { x: piece.home.x, z: piece.home.z };
+    // Aimed at the lid's height, the same press sits a few centimetres nearer
+    // the camera than the piece does; a tap must not move it there.
+    const grabber = new Grabber({
+      element: element as HTMLElement,
+      pick: () => piece,
+      atY: (_x: number, _y: number, height: number) => (height > 1 ? { x: start.x - 0.5, z: start.z + 0.5 } : start),
+    });
     const send = (type: string) => {
       const event = new Event(type);
       Object.assign(event, { pointerId: 1, clientX: 0, clientY: 0, button: 0, pointerType: 'touch' });
@@ -112,6 +119,8 @@ describe('touch pickup and recovery', () => {
     send('pointerup');
     for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
     expect(grabber.holding).toBeNull();
+    const at = piece.body.translation();
+    expect(Math.hypot(at.x - start.x, at.z - start.z)).toBeLessThan(0.01);
     sim.world.free();
   });
 

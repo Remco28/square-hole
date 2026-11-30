@@ -13,11 +13,10 @@ import {
   PIECE_T,
   SETTLE_SPEED,
   SETTLE_SPIN,
-  SPAWN_R,
   U,
 } from '../config';
 import { lidGeometry, lidRimGeometry, pailGeometry, pieceHulls } from '../geometry/bodies';
-import { SHAPES, SPAWNS, type ShapeSpec } from '../geometry/profiles';
+import { SHAPES, scatter, type ShapeSpec } from '../geometry/profiles';
 
 /**
  * The physics world. Geometry comes from `geometry/bodies.ts` and is handed to
@@ -29,7 +28,7 @@ export interface Piece {
   index: number;
   spec: ShapeSpec;
   body: RAPIER.RigidBody;
-  /** Where this piece goes back to on reset. */
+  /** Where this piece started this round; Reset picks new ones. */
   home: { x: number; y: number; z: number };
   mesh: Mesh;
 }
@@ -64,7 +63,7 @@ export interface Sim {
   settled(): boolean;
   /** True when every piece has gone through a hole and is sitting in the pail. */
   allBuried(): boolean;
-  /** Puts every piece back where it started. */
+  /** Scatters every piece across the front of the counter again, at random. */
   reset(): void;
 }
 
@@ -99,7 +98,10 @@ function trimesh(geometry: BufferGeometry): { vertices: Float32Array; indices: U
  */
 const SOLID_MESH_FLAGS = RAPIER.TriMeshFlags.ORIENTED | RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES;
 
-export async function createSim(): Promise<Sim> {
+/**
+ * @param random where the pieces start is random; tests pass a seeded one.
+ */
+export async function createSim(random: () => number = Math.random): Promise<Sim> {
   await RAPIER.init();
 
   const world = new RAPIER.World({ x: 0, y: GRAVITY_Y, z: 0 });
@@ -173,13 +175,11 @@ export async function createSim(): Promise<Sim> {
   );
 
   // --- the pieces ---
+  const homes = () =>
+    scatter(random).map((spot) => ({ x: U(spot.x), y: U(PIECE_T) / 2, z: U(spot.y) }));
+  const firstHomes = homes();
   const pieces: Piece[] = SHAPES.map((spec: ShapeSpec, index: number) => {
-    const direction = SPAWNS[index];
-    const home = {
-      x: direction.x * SPAWN_R,
-      y: U(PIECE_T) / 2,
-      z: direction.y * SPAWN_R,
-    };
+    const home = firstHomes[index];
     // No CCD here, on purpose. A piece is released from 20 mm above the lid and
     // covers about 20 world millimetres per step, while the plate is 160 world
     // millimetres thick, so a piece cannot cross it in one step. Turning CCD on
@@ -237,7 +237,9 @@ export async function createSim(): Promise<Sim> {
         return position.y < LID_BOTTOM_Y && Math.hypot(position.x, position.z) < bore;
       }),
     reset() {
+      const next = homes();
       for (const piece of pieces) {
+        piece.home = next[piece.index];
         piece.body.setTranslation(piece.home, true);
         piece.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
         piece.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
