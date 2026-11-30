@@ -1,6 +1,7 @@
 import {
   CARRY_Y,
   GRAB_GRAVITY_SCALE,
+  LID_TOP_Y,
   GRAB_OMEGA,
   PLAY_RADIUS,
   ROTATE_STEP_DEG,
@@ -21,7 +22,20 @@ import { RigidBodyType } from '@dimforge/rapier3d-compat';
  *
  * Releasing is the drop. Gravity and collision then decide whether the piece
  * goes through the hole, and nothing here ever helps it along.
+ *
+ * Aiming is done at the lid's face, not at the height the piece rides. The
+ * camera looks down at a slant, so a piece held 20 mm up and drawn under the
+ * pointer would land 10 to 13 mm short of where it appeared to be: further
+ * than any hole forgives. Aimed at the lid, the spot you point at is the spot
+ * it lands on, and the held piece floats just above it, like a block held over
+ * a hole. The renderer draws its outline on the lid to show exactly where.
  */
+const AIM_Y = LID_TOP_Y;
+
+/** A tapped drop waits until the piece has travelled this close to the tap. */
+const PLACE_SNAP = U(0.5);
+/** And gives up waiting after this long, dropping wherever it got to. */
+const PLACE_TIMEOUT = 0.6;
 
 export interface GrabDeps {
   element: HTMLElement;
@@ -65,6 +79,8 @@ export class Grabber implements Substep {
   private dragged = false;
   private latched = false;
   private dropOnTap = false;
+  /** Seconds left for a tapped drop to reach its spot, or null when not placing. */
+  private placing: number | null = null;
   private pointerType = 'mouse';
 
   constructor(deps: GrabDeps) {
@@ -109,6 +125,7 @@ export class Grabber implements Substep {
     this.twist = null;
     this.latched = false;
     this.dropOnTap = false;
+    this.placing = null;
     this.pointers.clear();
     this.deps.onChange?.(null);
   }
@@ -125,6 +142,14 @@ export class Grabber implements Substep {
     const body = held.body;
     const position = body.translation();
     const target = this.clampedTarget();
+    if (this.placing !== null) {
+      this.placing -= dt;
+      const gap = Math.hypot(target.x - position.x, target.z - position.z);
+      if (gap < PLACE_SNAP || this.placing <= 0) {
+        this.drop();
+        return;
+      }
+    }
     const blend = 1 - Math.exp(-GRAB_OMEGA * dt);
     body.setNextKinematicTranslation({
       x: position.x + (target.x - position.x) * blend,
@@ -145,7 +170,7 @@ export class Grabber implements Substep {
   }
 
   private onDown = (event: PointerEvent): void => {
-    if (!this.enabled) return;
+    if (!this.enabled || this.placing !== null) return;
     this.pointerType = event.pointerType || this.pointerType;
     if (this.held && this.latched && event.button === 0 && this.pointers.size === 0) {
       this.dropOnTap = true;
@@ -179,7 +204,7 @@ export class Grabber implements Substep {
     const position = piece.body.translation();
     const grabAt = this.deps.atY(event.clientX, event.clientY, position.y);
     const aim = this.aim(event);
-    const point = this.deps.atY(aim.x, aim.y, CARRY_Y);
+    const point = this.deps.atY(aim.x, aim.y, AIM_Y);
     if (!grabAt || !point) return;
     this.held = piece;
     this.carrier = event.pointerId;
@@ -219,7 +244,7 @@ export class Grabber implements Substep {
     if (this.dropOnTap && !this.dragged) return;
     if (event.pointerId !== this.carrier && !this.latched) return;
     const aim = this.aim(event);
-    const point = this.deps.atY(aim.x, aim.y, CARRY_Y);
+    const point = this.deps.atY(aim.x, aim.y, AIM_Y);
     if (point) this.target = { x: point.x + this.offset.x, z: point.z + this.offset.z };
   };
 
@@ -233,13 +258,14 @@ export class Grabber implements Substep {
         const [id, pointer] = [...this.pointers.entries()][0];
         this.carrier = id;
         const aim = this.aim({ clientX: pointer.x, clientY: pointer.y, pointerType: this.pointerType });
-        const point = this.deps.atY(aim.x, aim.y, CARRY_Y);
+        const point = this.deps.atY(aim.x, aim.y, AIM_Y);
         if (point) this.offset = { x: this.target.x - point.x, z: this.target.z - point.z };
       }
       else if (event.type === 'pointercancel') this.drop();
       else if (event.type === 'pointerup') {
         const touch = isTouch(event.pointerType || this.pointerType);
-        if (this.dropOnTap && !this.dragged) this.drop();
+        if (this.dropOnTap && !this.dragged && touch) this.placeAt(event.clientX, event.clientY);
+        else if (this.dropOnTap && !this.dragged) this.drop();
         else if (!touch && this.dragged) this.drop();
         else {
           this.latched = true;
@@ -249,6 +275,25 @@ export class Grabber implements Substep {
       }
     }
   };
+
+  /**
+   * A finger has no hover, so on a touch screen the second tap says where the
+   * piece goes: it travels there, centred on the tap, and drops on arrival.
+   * The finger is lifted by then, so there is nothing to aim above.
+   */
+  private placeAt(clientX: number, clientY: number): void {
+    const point = this.deps.atY(clientX, clientY, AIM_Y);
+    if (!point) {
+      this.drop();
+      return;
+    }
+    this.target = point;
+    this.offset = { x: 0, z: 0 };
+    this.latched = false;
+    this.dropOnTap = false;
+    this.carrier = null;
+    this.placing = PLACE_TIMEOUT;
+  }
 
   private onWheel = (event: WheelEvent): void => {
     if (!this.held) return;

@@ -41,7 +41,8 @@ body {
 }
 
 #mirror {
-  --side: min(30dvh, 62vw);
+  /* Stacked on a phone, the mirror takes whatever height the puzzle leaves. */
+  --side: min(100dvh - min(58dvh, 100vw - 24px) - 90px, 100vw - 24px);
 }
 
 #mirror video {
@@ -54,15 +55,29 @@ body {
   background: #0a0c10;
 }
 
-#mirror-note {
+#mirror-off {
   position: absolute;
-  inset: auto 0 0 0;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  color: #cfc9bc;
+  text-align: center;
+  background: #171a20;
+}
+
+#mirror-off[hidden] {
+  display: none;
+}
+
+#mirror-note {
   margin: 0;
-  padding: 14px 16px;
-  font-size: 12px;
+  max-width: 26ch;
+  font-size: 14px;
   line-height: 1.5;
-  color: #b9b4a8;
-  background: linear-gradient(transparent, rgb(0 0 0 / 75%));
 }
 
 #puzzle canvas {
@@ -77,23 +92,16 @@ body {
   cursor: grabbing;
 }
 
+/* The instructions sit under the game, not on it, so they never hide a piece. */
 #hint {
-  position: absolute;
-  inset: auto 0 0 0;
+  flex-basis: 100%;
   margin: 0;
-  padding: 46px 18px 16px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #d7d2c6;
+  padding: 0 12px;
+  min-height: 2.9em;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #ece8df;
   text-align: center;
-  background: linear-gradient(transparent, rgb(0 0 0 / 80%));
-  transition: opacity 0.4s ease;
-  pointer-events: none;
-}
-
-#hint[hidden] {
-  display: block;
-  opacity: 0;
 }
 
 #toolbar {
@@ -129,6 +137,20 @@ body {
   cursor: default;
 }
 
+/* Record is only disabled for a moment while it starts or saves, and its
+   label says so; dimming it there made it look switched off. */
+#toolbar .primary:disabled {
+  opacity: 0.85;
+}
+
+#rotate-left,
+#rotate-right {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: #fbf8f1;
+}
+
 #toolbar button:hover {
   background: rgb(34 39 47 / 88%);
 }
@@ -161,31 +183,36 @@ body {
 /* Side by side when the viewport can afford two squares, stacked when it can't.
    On a phone the mirror shrinks so the puzzle keeps the thumb zone. */
 @media (min-aspect-ratio: 1/1) and (min-width: 720px) {
-  #app { flex-direction: row; }
+  #app { flex-direction: row; flex-wrap: wrap; }
   .panel,
   #mirror {
-    --side: min(100dvh - 24px, 46vw);
+    --side: min(100dvh - 90px, 46vw);
   }
 }
 
 @media (max-width: 719px) {
   #hint {
-    font-size: 11px;
-    padding-bottom: 12px;
+    font-size: 13px;
   }
 }
 
 #credit {
   position: absolute;
   right: 10px;
-  bottom: 8px;
-  color: #8f8a7e;
-  opacity: 0.5;
-  filter: grayscale(1);
+  bottom: 10px;
+  padding: 6px;
+  border-radius: 8px;
+  color: #f1ede4;
+  background: rgb(14 16 20 / 62%);
   line-height: 0;
-  transition: opacity 0.2s ease;
+  transition: background 0.2s ease;
 }
 
 #credit:hover {
-  opacity: 0.9;
+  background: rgb(14 16 20 / 85%);
+}
+
+#credit:focus-visible {
+  outline: 2px solid #e0b96a;
+  outline-offset: 3px;
 }
