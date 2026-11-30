@@ -26,18 +26,20 @@ If you deny the camera the puzzle still works, you just lose the mirror.
 
 | Action | How |
 |---|---|
-| Carry a piece | Tap to pick up, then drag; desktop also click-drags |
-| Drop it | Tap again. On desktop, releasing a drag also drops |
+| Carry a piece | Tap or click it to pick it up; a finger can also slide it, a mouse also drags |
+| Drop it | Tap or click where it should drop. On desktop, releasing a drag also drops |
 | Rotate a block | Two-finger twist while holding it; desktop: `Q` / `E`, `←` / `→`, or mouse wheel |
 | Turn around the pail | `⟲` / `⟳` |
 | Put everything back | `Reset` |
 | Record both panels | `Record` (records to a downloadable file when you stop) |
 
-There is no auto-show at the end of a round: when the fifth piece is in, the
+There is no auto-show at the end of a round: when the sixth piece is in, the
 game just sits there looking pleased with itself until you hit `Reset`.
 
 A carried piece rides flat, the way a hand holds a block, so the puzzle is about
-rotation and placement rather than about fighting a wobbling box. Releasing is the
+rotation and placement rather than about fighting a wobbling box. It floats a
+little above the spot you point at, and its outline is drawn on the lid below
+it: the spot you point at is the spot it lands on. Releasing is the
 drop: gravity and collision decide whether it goes through the hole, and nothing
 ever helps it along.
 

@@ -14,6 +14,7 @@ const canvas = $<HTMLCanvasElement>('gl');
 const video = $<HTMLVideoElement>('cam');
 const hint = $<HTMLParagraphElement>('hint');
 const mirrorNote = $<HTMLParagraphElement>('mirror-note');
+const mirrorOff = $<HTMLDivElement>('mirror-off');
 const recordButton = $<HTMLButtonElement>('record');
 const resetButton = $<HTMLButtonElement>('reset');
 const rotateLeft = $<HTMLButtonElement>('rotate-left');
@@ -58,13 +59,37 @@ async function main(): Promise<void> {
     return;
   }
 
+  // The instructions follow the hand in use: touch words for a finger, mouse
+  // and keyboard words for a pointer, and a shorter line while a piece is held,
+  // which is exactly when "how do I turn it?" comes up.
+  let touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  let holding = false;
+  const showHint = (): void => {
+    hint.innerHTML = touch
+      ? holding
+        ? 'Tap where it should drop.<br>Twist with two fingers to turn it.'
+        : 'Tap a piece, then tap a hole to drop it in.<br>Twist with two fingers to turn it.'
+      : holding
+        ? 'Click where it should drop.<br>Q and E, the arrow keys or the wheel turn it.'
+        : 'Click a piece, then click where it should drop.<br>Q and E, the arrow keys or the wheel turn it.';
+  };
+  showHint();
+  canvas.addEventListener('pointerdown', (event) => {
+    const now = event.pointerType === 'touch' || event.pointerType === 'pen';
+    if (now !== touch) {
+      touch = now;
+      showHint();
+    }
+  });
+
   const grabber = new Grabber({
     element: canvas,
     pick: (x, y) => viewer.pick(sim.pieces, x, y),
     atY: (x, y, height) => viewer.pointAt(x, y, height),
     onChange: (piece) => {
       canvas.dataset.holding = piece ? 'true' : 'false';
-      if (piece) hint.hidden = true;
+      holding = piece !== null;
+      showHint();
     },
   });
 
@@ -169,9 +194,9 @@ async function main(): Promise<void> {
   void startMirror(video).then((ok) => {
     mirrorLive = ok;
     if (ok) return;
-    mirrorNote.hidden = false;
+    mirrorOff.hidden = false;
     mirrorNote.textContent =
-      'No camera. The puzzle still works — allow camera access and reload for the mirror.';
+      'No camera, so no mirror. The puzzle still works. To see yourself, allow the camera and reload.';
   });
 
   // --- layout -----------------------------------------------------------------
@@ -198,7 +223,7 @@ async function main(): Promise<void> {
     )) {
       sfx.play(hit.name, hit.strength);
     }
-    viewer.sync(sim.pieces);
+    viewer.sync(sim.pieces, grabber.holding);
     viewer.render();
     recorder.capture(mirrorLive ? video : null, canvas);
     requestAnimationFrame(frame);

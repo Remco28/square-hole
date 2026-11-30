@@ -65,18 +65,27 @@ describe('touch pickup and recovery', () => {
     expect(grabber.holding).toBe(piece);
     send('pointerdown');
     send('pointerup');
+    // A tapped drop travels to the tap first; it is already there.
+    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
     expect(grabber.holding).toBeNull();
     expect(piece.body.isDynamic()).toBe(true);
     expect(piece.body.gravityScale()).toBe(1);
     sim.world.free();
   });
 
-  it('keeps a touch-dragged piece after release, then drops on a tap', async () => {
+  it('keeps a touch-dragged piece after release, then carries it to a tap and drops it there', async () => {
     const sim = await createSim();
     const piece = sim.pieces[0]!;
     vi.stubGlobal('window', new EventTarget());
     const element = new EventTarget();
-    const grabber = new Grabber({ element: element as HTMLElement, pick: () => piece, atY: () => ({ x: 0, z: 0 }) });
+    // The finger lands on the piece; the second tap is somewhere else.
+    const home = { x: piece.home.x, z: piece.home.z };
+    const tapped = { x: 0.3, z: -0.2 };
+    const grabber = new Grabber({
+      element: element as HTMLElement,
+      pick: () => piece,
+      atY: (x: number) => (x === 99 ? tapped : home),
+    });
     const send = (type: string, x = 0, y = 0) => {
       const event = new Event(type);
       Object.assign(event, { pointerId: 1, clientX: x, clientY: y, button: 0, pointerType: 'touch' });
@@ -86,9 +95,14 @@ describe('touch pickup and recovery', () => {
     send('pointermove', 40, 0);
     send('pointerup');
     expect(grabber.holding).toBe(piece);
-    send('pointerdown');
-    send('pointerup');
+    send('pointerdown', 99, 0);
+    send('pointerup', 99, 0);
+    // It is still held while it travels, and lets go once it is over the tap.
+    expect(grabber.holding).toBe(piece);
+    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
     expect(grabber.holding).toBeNull();
+    const at = piece.body.translation();
+    expect(Math.hypot(at.x - tapped.x, at.z - tapped.z)).toBeLessThan(0.01);
     sim.world.free();
   });
 

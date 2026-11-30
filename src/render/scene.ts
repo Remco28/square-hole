@@ -11,6 +11,9 @@ import {
   DoubleSide,
   Group,
   HemisphereLight,
+  LineBasicMaterial,
+  LineLoop,
+  MeshBasicMaterial,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -24,6 +27,8 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
   Scene,
+  Shape,
+  ShapeGeometry,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -33,6 +38,9 @@ import {
   CARRY_Y,
   LID_TOP_Y,
   LID_BOTTOM_Y,
+  LID_R,
+  LID_RIM_H,
+  LID_RIM_INNER_R,
   PIECE_T,
   PAIL_DEPTH,
   PAIL_OUTER_R,
@@ -54,7 +62,8 @@ import type { Piece } from '../sim/world';
 export interface Viewer {
   gl: HTMLCanvasElement;
   render(): void;
-  sync(pieces: Piece[]): void;
+  /** Moves every mesh to its body, and draws where the held piece would land. */
+  sync(pieces: Piece[], held?: Piece | null): void;
   /** The piece under the pointer, or null. */
   pick(pieces: Piece[], clientX: number, clientY: number): Piece | null;
   /** Where the pointer ray crosses a horizontal plane at world Y. */
@@ -530,7 +539,49 @@ export function createViewer(gl: HTMLCanvasElement, pieces: Piece[]): Viewer {
     scene.add(mesh);
   }
 
-  const sync = (list: Piece[]): void => {
+  // --- where a held piece will land ------------------------------------------
+  // Its outline, laid flat on whatever it is over: the lid's panel, its rim, or
+  // the counter. The held piece rides 20 mm up and the camera looks down at a
+  // slant, so without this the eye judges "over the hole" a centimetre wrong.
+  const landing = new Map<Piece, Group>();
+  for (const piece of pieces) {
+    const outline = piece.spec.outline.map((p) => new Vector2(U(p.x), U(p.y)));
+    const flat = new Group();
+    const fill = new Mesh(
+      new ShapeGeometry(new Shape(outline)),
+      new MeshBasicMaterial({ color: 0xa5120c, transparent: true, opacity: 0.22, depthWrite: false,
+        side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    );
+    const edge = new LineLoop(
+      new BufferGeometry().setFromPoints(outline),
+      new LineBasicMaterial({ color: 0xd8261b, transparent: true, opacity: 0.95, depthWrite: false }),
+    );
+    // Shapes are drawn in x/y; lying flat, the outline's y is the world's z.
+    fill.rotation.x = Math.PI / 2;
+    edge.rotation.x = Math.PI / 2;
+    flat.add(fill, edge);
+    flat.visible = false;
+    flat.renderOrder = 2;
+    landing.set(piece, flat);
+    scene.add(flat);
+  }
+
+  const surfaceBelow = (x: number, z: number): number => {
+    const r = Math.hypot(x, z);
+    if (r < U(LID_RIM_INNER_R)) return LID_TOP_Y;
+    if (r < U(LID_R)) return LID_TOP_Y + U(LID_RIM_H);
+    return 0;
+  };
+
+  const sync = (list: Piece[], held: Piece | null = null): void => {
+    for (const [piece, flat] of landing) flat.visible = piece === held;
+    if (held) {
+      const flat = landing.get(held);
+      const at = held.body.translation();
+      const turn = held.body.rotation();
+      flat?.position.set(at.x, surfaceBelow(at.x, at.z) + U(0.3), at.z);
+      flat?.quaternion.set(turn.x, turn.y, turn.z, turn.w);
+    }
     for (const piece of list) {
       const translation = piece.body.translation();
       const rotation = piece.body.rotation();
