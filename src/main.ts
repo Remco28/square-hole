@@ -60,18 +60,19 @@ async function main(): Promise<void> {
   }
 
   // The instructions follow the hand in use: touch words for a finger, mouse
-  // and keyboard words for a pointer, and a shorter line while a piece is held,
-  // which is exactly when "how do I turn it?" comes up.
+  // and keyboard words for a pointer, and a different line while a piece is
+  // held, which is exactly when "how do I turn it?" and "how do I drop it?"
+  // come up.
   let touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
   let holding = false;
   const showHint = (): void => {
     hint.innerHTML = touch
       ? holding
-        ? 'Tap where it should drop.<br>Twist with two fingers to turn it.'
-        : 'Tap a piece, then tap a hole to drop it in.<br>Twist with two fingers to turn it.'
+        ? 'Let go to drop it on its outline.<br>Twist with a second finger to turn it.'
+        : 'Press a piece and drag it over a hole, then let go.<br>Twist with a second finger to turn it.'
       : holding
-        ? 'Click where it should drop.<br>Q and E, the arrow keys or the wheel turn it.'
-        : 'Click a piece, then click where it should drop.<br>Q and E, the arrow keys or the wheel turn it.';
+        ? 'Let go to drop it on its outline.<br>Q and E, the arrow keys or the wheel turn it.'
+        : 'Drag a piece over a hole, then let go.<br>Q and E, the arrow keys or the wheel turn it while you drag.';
   };
   showHint();
   canvas.addEventListener('pointerdown', (event) => {

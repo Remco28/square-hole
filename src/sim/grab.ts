@@ -3,8 +3,6 @@ import {
   GRAB_GRAVITY_SCALE,
   LID_TOP_Y,
   GRAB_OMEGA,
-  LID_R,
-  LID_RIM_H,
   PLAY_RADIUS,
   ROTATE_STEP_DEG,
   U,
@@ -22,8 +20,12 @@ import { RigidBodyType } from '@dimforge/rapier3d-compat';
  * block, and it makes the puzzle about rotation and placement rather than about
  * fighting a wobbling box.
  *
- * Releasing is the drop. Gravity and collision then decide whether the piece
- * goes through the hole, and nothing here ever helps it along.
+ * Press, drag, let go. Pressing a piece picks it up, dragging carries it (its
+ * outline on the lid shows where it will land, so you can tease the hole
+ * before committing), and letting go drops it. Gravity and collision then
+ * decide whether it goes through, and nothing here ever helps it along.
+ * There is no "tap to pick up, tap again to drop": players expected the
+ * second tap to drop it at its outline and it went to the tap instead.
  *
  * Aiming is done at the lid's face, not at the height the piece rides. The
  * camera looks down at a slant, so a piece held 20 mm up and drawn under the
@@ -34,9 +36,12 @@ import { RigidBodyType } from '@dimforge/rapier3d-compat';
  */
 const AIM_Y = LID_TOP_Y;
 
-/** A tapped drop waits until the piece has travelled this close to the tap. */
+/**
+ * A released piece lets go once it has caught up with the pointer: the hand
+ * trails it by a tenth of a second, and a quick flick would otherwise drop it
+ * short of its outline. It waits until this close, or this long at most.
+ */
 const PLACE_SNAP = U(0.5);
-/** And gives up waiting after this long, dropping wherever it got to. */
 const PLACE_TIMEOUT = 0.6;
 
 export interface GrabDeps {
@@ -77,11 +82,7 @@ export class Grabber implements Substep {
   private lastX = 0;
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private twist: { angle: number; yaw: number } | null = null;
-  private press = { x: 0, y: 0 };
-  private dragged = false;
-  private latched = false;
-  private dropOnTap = false;
-  /** Seconds left for a tapped drop to reach its spot, or null when not placing. */
+  /** Seconds left for a released piece to reach its outline, or null while held. */
   private placing: number | null = null;
   private pointerType = 'mouse';
 
@@ -125,8 +126,6 @@ export class Grabber implements Substep {
     this.carrier = null;
     this.rotator = null;
     this.twist = null;
-    this.latched = false;
-    this.dropOnTap = false;
     this.placing = null;
     this.pointers.clear();
     this.deps.onChange?.(null);
@@ -174,25 +173,18 @@ export class Grabber implements Substep {
   private onDown = (event: PointerEvent): void => {
     if (!this.enabled || this.placing !== null) return;
     this.pointerType = event.pointerType || this.pointerType;
-    if (this.held && this.latched && event.button === 0 && this.pointers.size === 0) {
-      this.dropOnTap = true;
-      this.latched = false;
-      this.carrier = event.pointerId;
-      this.press = { x: event.clientX, y: event.clientY };
-      this.dragged = false;
-      // The click that drops also says where: without this a click straight
-      // onto a hole dropped the piece where the pointer had last moved.
-      if (!isTouch(event.pointerType || this.pointerType)) {
-        const point = this.deps.atY(event.clientX, event.clientY, AIM_Y);
-        if (point) this.target = { x: point.x + this.offset.x, z: point.z + this.offset.z };
-      }
-    }
     this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    this.deps.element.setPointerCapture?.(event.pointerId);
+    // Capture keeps a drag alive past the canvas edge. It is a nicety, so a
+    // browser refusing it must not stop a pick-up or a twist.
+    try {
+      this.deps.element.setPointerCapture?.(event.pointerId);
+    } catch {
+      /* not capturable; the drag still works inside the canvas */
+    }
 
-    // Two fingers twist. The distance between them sets the piece's angle.
+    // A second finger on a held piece twists it. The angle between the two
+    // fingers sets the piece's turn.
     if (this.pointers.size >= 2 && this.held) {
-      this.dragged = true;
       const [a, b] = [...this.pointers.values()];
       this.twist = { angle: Math.atan2(b.y - a.y, b.x - a.x), yaw: this.yaw };
       return;
@@ -216,8 +208,6 @@ export class Grabber implements Substep {
     if (!grabAt || !point) return;
     this.held = piece;
     this.carrier = event.pointerId;
-    this.press = { x: event.clientX, y: event.clientY };
-    this.dragged = false;
     const q = piece.body.rotation();
     this.yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
     // Offset is measured at the piece's current height so a click on the block
@@ -235,8 +225,7 @@ export class Grabber implements Substep {
     if (this.pointers.has(event.pointerId)) {
       this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     }
-    if (!this.held) return;
-    if (event.pointerId === this.carrier && Math.hypot(event.clientX - this.press.x, event.clientY - this.press.y) > 5) this.dragged = true;
+    if (!this.held || this.placing !== null) return;
 
     if (this.twist && this.pointers.size >= 2) {
       const [a, b] = [...this.pointers.values()];
@@ -248,9 +237,7 @@ export class Grabber implements Substep {
       this.lastX = event.clientX;
       return;
     }
-    // A second tap to drop must not nudge the piece before we know it is a tap.
-    if (this.dropOnTap && !this.dragged) return;
-    if (event.pointerId !== this.carrier && !this.latched) return;
+    if (event.pointerId !== this.carrier) return;
     const aim = this.aim(event);
     const point = this.deps.atY(aim.x, aim.y, AIM_Y);
     if (point) this.target = { x: point.x + this.offset.x, z: point.z + this.offset.z };
@@ -261,61 +248,21 @@ export class Grabber implements Substep {
     this.pointers.delete(event.pointerId);
     if (this.pointers.size < 2) this.twist = null;
     if (event.pointerId === this.rotator) this.rotator = null;
-    if (event.pointerId === this.carrier) {
-      if (event.type === 'pointerup' && this.pointers.size > 0) {
-        const [id, pointer] = [...this.pointers.entries()][0];
-        this.carrier = id;
-        const aim = this.aim({ clientX: pointer.x, clientY: pointer.y, pointerType: this.pointerType });
-        const point = this.deps.atY(aim.x, aim.y, AIM_Y);
-        if (point) this.offset = { x: this.target.x - point.x, z: this.target.z - point.z };
-      }
-      else if (event.type === 'pointercancel') this.drop();
-      else if (event.type === 'pointerup') {
-        const touch = isTouch(event.pointerType || this.pointerType);
-        if (this.dropOnTap && !this.dragged && touch) this.placeAt(event.clientX, event.clientY);
-        // A click or a drag lets go once the piece has caught up with the
-        // pointer: the hand trails it by a tenth of a second, and a quick
-        // click used to drop the piece wherever it had got to.
-        else if (this.dropOnTap && !this.dragged) this.settle();
-        else if (!touch && this.dragged) this.settle();
-        else {
-          this.latched = true;
-          this.carrier = null;
-          this.dropOnTap = false;
-        }
-      }
-    }
-  };
-
-  /**
-   * A finger has no hover, so on a touch screen the second tap says where the
-   * piece goes: it travels there, centred on the tap, and drops on arrival.
-   * The finger is lifted by then, so there is nothing to aim above.
-   */
-  private placeAt(clientX: number, clientY: number): void {
-    // On the lid, the tap means the lid's face; anywhere else, the counter. A
-    // tap on the raised rim counts as the lid too: judged at the face's height
-    // alone, the far rim sat just outside the cutoff.
-    const onLid = this.deps.atY(clientX, clientY, AIM_Y);
-    const onRim = this.deps.atY(clientX, clientY, AIM_Y + U(LID_RIM_H));
-    const inside = (p: { x: number; z: number } | null) => p !== null && Math.hypot(p.x, p.z) <= U(LID_R);
-    const point = onLid && (inside(onLid) || inside(onRim)) ? onLid : this.deps.atY(clientX, clientY, 0);
-    if (!point) {
-      this.drop();
+    if (event.pointerId !== this.carrier || !this.held) return;
+    if (this.pointers.size > 0) {
+      // The carrying finger lifted while another is still down (after a
+      // twist): that finger carries on, from where the piece already is.
+      const [id, pointer] = [...this.pointers.entries()][0];
+      this.carrier = id;
+      const aim = this.aim({ clientX: pointer.x, clientY: pointer.y, pointerType: this.pointerType });
+      const point = this.deps.atY(aim.x, aim.y, AIM_Y);
+      if (point) this.offset = { x: this.target.x - point.x, z: this.target.z - point.z };
       return;
     }
-    this.target = point;
-    this.offset = { x: 0, z: 0 };
-    this.settle();
-  }
-
-  /** Stops following the pointer, and drops once the piece reaches its target. */
-  private settle(): void {
-    this.latched = false;
-    this.dropOnTap = false;
+    // Letting go is the drop, at the outline.
     this.carrier = null;
     this.placing = PLACE_TIMEOUT;
-  }
+  };
 
   private onWheel = (event: WheelEvent): void => {
     if (!this.held) return;
