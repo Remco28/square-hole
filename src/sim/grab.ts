@@ -84,6 +84,10 @@ export class Grabber implements Substep {
   private twist: { angle: number; yaw: number } | null = null;
   /** Seconds left for a released piece to reach its outline, or null while held. */
   private placing: number | null = null;
+  /** Where the piece was picked up from, and whether it has been moved or turned since. */
+  private pickedFrom = { x: 0, z: 0 };
+  private press = { x: 0, y: 0 };
+  private moved = false;
   private pointerType = 'mouse';
 
   constructor(deps: GrabDeps) {
@@ -106,6 +110,7 @@ export class Grabber implements Substep {
   /** Turn the held piece. Positive is clockwise as seen on screen. */
   rotate(radians: number): void {
     if (!this.held) return;
+    this.moved = true;
     this.yaw -= radians;
   }
 
@@ -187,6 +192,7 @@ export class Grabber implements Substep {
     if (this.pointers.size >= 2 && this.held) {
       const [a, b] = [...this.pointers.values()];
       this.twist = { angle: Math.atan2(b.y - a.y, b.x - a.x), yaw: this.yaw };
+      this.moved = true;
       return;
     }
     if (event.button === 2) {
@@ -208,6 +214,9 @@ export class Grabber implements Substep {
     if (!grabAt || !point) return;
     this.held = piece;
     this.carrier = event.pointerId;
+    this.pickedFrom = { x: position.x, z: position.z };
+    this.press = { x: event.clientX, y: event.clientY };
+    this.moved = false;
     const q = piece.body.rotation();
     this.yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
     // Offset is measured at the piece's current height so a click on the block
@@ -233,11 +242,13 @@ export class Grabber implements Substep {
       return;
     }
     if (event.pointerId === this.rotator) {
+      this.moved = true;
       this.yaw += (event.clientX - this.lastX) * 0.012;
       this.lastX = event.clientX;
       return;
     }
     if (event.pointerId !== this.carrier) return;
+    if (Math.hypot(event.clientX - this.press.x, event.clientY - this.press.y) > 6) this.moved = true;
     const aim = this.aim(event);
     const point = this.deps.atY(aim.x, aim.y, AIM_Y);
     if (point) this.target = { x: point.x + this.offset.x, z: point.z + this.offset.z };
@@ -259,7 +270,11 @@ export class Grabber implements Substep {
       if (point) this.offset = { x: this.target.x - point.x, z: this.target.z - point.z };
       return;
     }
-    // Letting go is the drop, at the outline.
+    // Letting go is the drop, at the outline. A piece pressed and let go
+    // without being moved or turned goes back down exactly where it was:
+    // carried at the lid's height it sits a few centimetres nearer the camera,
+    // and a piece at the back would otherwise drop against the tub.
+    if (!this.moved) this.target = { ...this.pickedFrom };
     this.carrier = null;
     this.placing = PLACE_TIMEOUT;
   };

@@ -118,9 +118,11 @@ async function main(): Promise<void> {
     if (event.key === 'Escape') grabber.drop();
   });
 
+  // A fresh scatter in front of the tub, seen from where the game starts.
   resetButton.addEventListener('click', () => {
     grabber.drop();
     sim.reset();
+    viewer.resetView();
   });
 
   // --- recording --------------------------------------------------------------

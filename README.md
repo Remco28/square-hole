@@ -4,8 +4,9 @@ A browser recreation of the shape sorter joke. Two square panels: a mirror of yo
 own webcam on one side, a real physics toy on the other. Six red blocks, six holes,
 and every piece also fits through the square hole — if you turn it the right way.
 
-Get all six into the pail and admire your work. `Reset` sends every piece back
-to its starting place whenever you want another round. The original that started
+Get all six into the pail and admire your work. The pieces start scattered at
+random across the front of the table, in reach; `Reset` scatters them afresh
+and puts the view back where it started. The original that started
 it all is <a href="https://www.youtube.com/shorts/dmohsez6fck">here</a>.
 
 Everything runs in the browser. There is no backend, no API key, and no build-time
@@ -30,7 +31,7 @@ If you deny the camera the puzzle still works, you just lose the mirror.
 | Drop it | Let go |
 | Rotate a block | While dragging: twist with a second finger; desktop: `Q` / `E`, `←` / `→`, or mouse wheel |
 | Turn around the pail | the two round-arrow buttons, top left |
-| Put everything back | `Reset` |
+| Put everything back | `Reset` (a new random scatter, and the starting view) |
 | Record both panels | `Record` (records to a downloadable file when you stop) |
 
 There is no auto-show at the end of a round: when the sixth piece is in, the

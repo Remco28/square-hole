@@ -254,16 +254,39 @@ export const SHAPES: ShapeSpec[] = [
 ];
 
 /**
- * Where pieces rest on the counter, as unit directions in lid millimetres.
+ * Where the pieces start, in lid millimetres: a fresh random scatter across
+ * the half of the counter facing the default camera, every load and every
+ * Reset. Nothing starts behind the tub, where a piece could only be reached by
+ * turning the view.
  *
- * The default camera looks in from 68 degrees round in these coordinates, so
- * straight behind the tub is 248. Starting at 38 puts the spot hidden behind
- * the tub halfway between two pieces instead of on top of one.
+ * The camera looks in from 68 degrees round in these coordinates. Pieces land
+ * within 105 degrees either side of that, between 125 mm out (clear of the
+ * strap lying on the carpet in front, which reaches about 103 mm) and 178 mm
+ * (still on screen on a phone), and at least 44 mm apart so none touch.
  */
-export const SPAWNS: Vec2[] = SHAPES.map((_, i) => {
-  const a = (38 + (i * 360) / SHAPES.length) * (Math.PI / 180);
-  return { x: Math.cos(a), y: Math.sin(a) };
-});
+const SCATTER_FRONT_DEG = 68;
+const SCATTER_SPREAD_DEG = 105;
+const SCATTER_MIN_R = 125;
+const SCATTER_MAX_R = 178;
+const SCATTER_GAP = 44;
+
+export const scatter = (random: () => number = Math.random): Vec2[] => {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const spots: Vec2[] = [];
+    for (let tries = 0; tries < 400 && spots.length < SHAPES.length; tries++) {
+      const a = ((SCATTER_FRONT_DEG + (random() * 2 - 1) * SCATTER_SPREAD_DEG) * Math.PI) / 180;
+      const r = SCATTER_MIN_R + random() * (SCATTER_MAX_R - SCATTER_MIN_R);
+      const spot = { x: Math.cos(a) * r, y: Math.sin(a) * r };
+      if (spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) >= SCATTER_GAP)) spots.push(spot);
+    }
+    if (spots.length === SHAPES.length) return spots;
+  }
+  // Never reached in practice; an even fan across the same arc.
+  return SHAPES.map((_, i) => {
+    const a = ((SCATTER_FRONT_DEG - SCATTER_SPREAD_DEG + (i * 2 * SCATTER_SPREAD_DEG) / (SHAPES.length - 1)) * Math.PI) / 180;
+    return { x: Math.cos(a) * 160, y: Math.sin(a) * 160 };
+  });
+};
 
 export const bbox = (points: Vec2[]) => {
   let minX = Infinity;

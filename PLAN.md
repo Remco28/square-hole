@@ -105,6 +105,12 @@ round's ratings and fixes audited by a second model. What changed, and why:
   tap again to drop" mode was removed: Frank expected the second tap to drop
   the piece on its outline, and it went to the tap instead.
 - **Instructions under the game, per device**, changing while a piece is held.
+- **Pieces start in reach, at random.** Each load and each Reset scatters them
+  across the front half of the table (within 105 degrees of the camera, 125 to
+  178 mm out, at least 44 mm apart), and Reset also restores the view. Pieces
+  used to start evenly round the tub, two of them behind it, and a tap on one
+  of those dropped it against the far side of the tub; a press let go without
+  moving now puts a piece back exactly where it was.
 - **Owner decisions:** no progress count, nothing at the end (rule: it just
   sits there until Reset), and no reaction from a piece that does not fit.
 
