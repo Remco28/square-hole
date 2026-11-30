@@ -4,6 +4,7 @@ import {
   LID_TOP_Y,
   GRAB_OMEGA,
   LID_R,
+  LID_RIM_H,
   PLAY_RADIUS,
   ROTATE_STEP_DEG,
   U,
@@ -179,6 +180,12 @@ export class Grabber implements Substep {
       this.carrier = event.pointerId;
       this.press = { x: event.clientX, y: event.clientY };
       this.dragged = false;
+      // The click that drops also says where: without this a click straight
+      // onto a hole dropped the piece where the pointer had last moved.
+      if (!isTouch(event.pointerType || this.pointerType)) {
+        const point = this.deps.atY(event.clientX, event.clientY, AIM_Y);
+        if (point) this.target = { x: point.x + this.offset.x, z: point.z + this.offset.z };
+      }
     }
     this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     this.deps.element.setPointerCapture?.(event.pointerId);
@@ -286,9 +293,13 @@ export class Grabber implements Substep {
    * The finger is lifted by then, so there is nothing to aim above.
    */
   private placeAt(clientX: number, clientY: number): void {
-    // On the lid, the tap means the lid's face; anywhere else, the counter.
+    // On the lid, the tap means the lid's face; anywhere else, the counter. A
+    // tap on the raised rim counts as the lid too: judged at the face's height
+    // alone, the far rim sat just outside the cutoff.
     const onLid = this.deps.atY(clientX, clientY, AIM_Y);
-    const point = onLid && Math.hypot(onLid.x, onLid.z) <= U(LID_R) ? onLid : this.deps.atY(clientX, clientY, 0);
+    const onRim = this.deps.atY(clientX, clientY, AIM_Y + U(LID_RIM_H));
+    const inside = (p: { x: number; z: number } | null) => p !== null && Math.hypot(p.x, p.z) <= U(LID_R);
+    const point = onLid && (inside(onLid) || inside(onRim)) ? onLid : this.deps.atY(clientX, clientY, 0);
     if (!point) {
       this.drop();
       return;

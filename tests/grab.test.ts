@@ -106,6 +106,73 @@ describe('touch pickup and recovery', () => {
     sim.world.free();
   });
 
+  it('drops a clicked piece where the click is, even with no mouse move before it', async () => {
+    const sim = await createSim();
+    const piece = sim.pieces[0]!;
+    vi.stubGlobal('window', new EventTarget());
+    const element = new EventTarget();
+    const home = { x: piece.home.x, z: piece.home.z };
+    const hovered = { x: 0.2, z: 0.2 };
+    const clicked = { x: -0.4, z: 0.3 };
+    const grabber = new Grabber({
+      element: element as HTMLElement,
+      pick: () => piece,
+      atY: (x: number) => (x === 50 ? hovered : x === 99 ? clicked : home),
+    });
+    const send = (type: string, x = 0) => {
+      const event = new Event(type);
+      Object.assign(event, { pointerId: 1, clientX: x, clientY: 0, button: 0, pointerType: 'mouse' });
+      element.dispatchEvent(event);
+    };
+    send('pointerdown');
+    send('pointerup');
+    send('pointermove', 50);
+    // The click lands somewhere else, with no move event to get there.
+    send('pointerdown', 99);
+    send('pointerup', 99);
+    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
+    const at = piece.body.translation();
+    expect(Math.hypot(at.x - clicked.x, at.z - clicked.z)).toBeLessThan(0.01);
+    sim.world.free();
+  });
+
+  it('treats a tap on the raised rim as the lid, and a tap on the counter as the counter', async () => {
+    const sim = await createSim();
+    const piece = sim.pieces[0]!;
+    vi.stubGlobal('window', new EventTarget());
+    const element = new EventTarget();
+    // At the face's height the rim tap projects just past the lid's edge; at
+    // the rim's height it is inside. The counter tap is outside at both.
+    const LID = 1.36;
+    const grabber = new Grabber({
+      element: element as HTMLElement,
+      pick: () => piece,
+      atY: (x: number, _y: number, height: number) => {
+        if (x === 1) return height > LID + 0.01 ? { x: 0.85, z: 0 } : { x: 0.89, z: 0 };
+        if (x === 2) return height > 0.5 ? { x: 1.2, z: 0 } : { x: 1.6, z: 0 };
+        return { x: piece.home.x, z: piece.home.z };
+      },
+    });
+    const send = (type: string, x = 0) => {
+      const event = new Event(type);
+      Object.assign(event, { pointerId: 1, clientX: x, clientY: 0, button: 0, pointerType: 'touch' });
+      element.dispatchEvent(event);
+    };
+    const target = () => (grabber as unknown as { target: { x: number; z: number } }).target;
+    send('pointerdown');
+    send('pointerup');
+    send('pointerdown', 1);
+    send('pointerup', 1);
+    expect(target().x, 'a rim tap aims at the lid face').toBeCloseTo(0.89, 5);
+    grabber.drop();
+    send('pointerdown');
+    send('pointerup');
+    send('pointerdown', 2);
+    send('pointerup', 2);
+    expect(target().x, 'a counter tap aims at the counter').toBeCloseTo(1.6, 5);
+    sim.world.free();
+  });
+
   it('drops a mouse-dragged piece on release', async () => {
     const sim = await createSim();
     const piece = sim.pieces[0]!;

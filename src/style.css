@@ -99,7 +99,8 @@ body {
   margin: 0;
   padding: 0 12px;
   min-height: 2.9em;
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 500;
   line-height: 1.45;
   color: #f6f3ec;
   text-align: center;
@@ -140,8 +141,9 @@ body {
 
 /* Record is only disabled for a moment while it starts or saves, and its
    label says so; dimming it there made it look switched off. */
-#toolbar .primary:disabled {
+#toolbar .primary[aria-disabled='true'] {
   opacity: 0.85;
+  cursor: progress;
 }
 
 #toolbar .primary[data-unsupported='true'] {
@@ -183,8 +185,9 @@ body {
 }
 
 #toolbar .primary[data-recording='true'] {
-  background: #d9584c;
-  border-color: #d9584c;
+  /* Dark enough for its white label (about 5.6:1). */
+  background: #b8382d;
+  border-color: #b8382d;
   color: #fff;
   font-variant-numeric: tabular-nums;
 }
@@ -198,7 +201,7 @@ body {
 /* Side by side when the viewport can afford two squares, stacked when it can't.
    On a phone the mirror shrinks so the puzzle keeps the thumb zone. */
 /* A phone held sideways is too short to stack them, so it goes side by side too. */
-@media (min-aspect-ratio: 1/1) and (min-width: 720px), (min-aspect-ratio: 3/2) and (max-height: 480px) {
+@media (min-aspect-ratio: 1/1) and (min-width: 720px), (min-aspect-ratio: 1/1) and (max-height: 560px) {
   #app { flex-direction: row; flex-wrap: wrap; }
   .panel,
   #mirror {
@@ -208,7 +211,7 @@ body {
 
 @media (max-width: 719px) {
   #hint {
-    font-size: 14px;
+    font-size: 15px;
   }
 }
 

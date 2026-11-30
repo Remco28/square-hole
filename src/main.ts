@@ -43,7 +43,7 @@ function download(url: string, extension: string): void {
 
 function recordingLabel(seconds: number): string {
   const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+  return `Stop ${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 async function main(): Promise<void> {
@@ -102,8 +102,9 @@ async function main(): Promise<void> {
   };
 
   // --- controls ---------------------------------------------------------------
+  // Turning the view keeps hold of a carried piece: it stays where it is in the
+  // room, and the next pointer move picks up from the new angle.
   const rotate = (steps: number) => () => {
-    grabber.drop();
     viewer.rotateView(steps);
   };
   rotateLeft.addEventListener('click', rotate(-1));
@@ -128,8 +129,15 @@ async function main(): Promise<void> {
     recordButton.textContent = 'No recorder';
     recordButton.title = 'This browser cannot record a canvas stream.';
   }
+  // Busy, not disabled, while it starts or saves: a disabled button drops the
+  // keyboard focus, and a keyboard user then had to Tab back to stop recording.
+  let recordBusy = false;
+  const setRecordBusy = (busy: boolean): void => {
+    recordBusy = busy;
+    recordButton.setAttribute('aria-disabled', String(busy));
+  };
   recorder.onFinished(({ url, extension }) => {
-    recordButton.disabled = false;
+    setRecordBusy(false);
     download(url, extension);
     recordButton.dataset.saved = 'true';
     recordButton.textContent = 'Saved';
@@ -140,9 +148,10 @@ async function main(): Promise<void> {
     }, 2500);
   });
   recordButton.addEventListener('click', () => {
+    if (recordBusy) return;
     void (async () => {
       if (recorder.recording) {
-        recordButton.disabled = true;
+        setRecordBusy(true);
         recorder.stop();
         sfx.detachMic();
         stopMic();
@@ -151,7 +160,7 @@ async function main(): Promise<void> {
         recordButton.textContent = 'Saving…';
         return;
       }
-      recordButton.disabled = true;
+      setRecordBusy(true);
       recordButton.dataset.saved = 'false';
       recordButton.textContent = 'Starting…';
       try {
@@ -168,7 +177,7 @@ async function main(): Promise<void> {
       }
       if (recorder.start()) {
         recordButton.dataset.recording = 'true';
-        recordButton.textContent = '0:00';
+        recordButton.textContent = recordingLabel(0);
       } else {
         sfx.detachMic();
         stopMic();
@@ -182,7 +191,7 @@ async function main(): Promise<void> {
         recordButton.textContent = 'Try again';
         console.error('Recording could not start', error);
       } finally {
-        recordButton.disabled = false;
+        setRecordBusy(false);
       }
     })();
   });
