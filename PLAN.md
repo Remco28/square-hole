@@ -98,9 +98,12 @@ round's ratings and fixes audited by a second model. What changed, and why:
   10 to 13 mm short, more than any hole forgives. The pointer now aims at the
   lid's face, and the held piece's outline is drawn on whatever it is over.
   This, not the clearance, was most of "the holes are too tight".
-- **Tap carries, click arrives.** On touch the second tap carries the piece to
-  the tap and drops it there. A click or drag-release waits until the piece
-  has caught up with the pointer, and the click itself says where to drop.
+- **Press, drag, let go.** Pressing a piece picks it up, dragging carries it
+  with its landing outline below it, and letting go drops it on the outline
+  (after it has caught up with the pointer). A second finger twists it; on a
+  desktop Q/E, the arrows or the wheel turn it. An interim "tap to pick up,
+  tap again to drop" mode was removed: Frank expected the second tap to drop
+  the piece on its outline, and it went to the tap instead.
 - **Instructions under the game, per device**, changing while a piece is held.
 - **Owner decisions:** no progress count, nothing at the end (rule: it just
   sits there until Reset), and no reaction from a piece that does not fit.

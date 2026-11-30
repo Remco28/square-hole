@@ -32,7 +32,7 @@ describe('touch pickup and recovery', () => {
     sim.world.free();
   });
 
-  it('lifts a rectangle rejected by the circle, preserves its angle, and drops dynamically', async () => {
+  it('lifts a rectangle rejected by the circle, keeps it through a twist, and drops it when the last finger lifts', async () => {
     const sim = await createSim();
     const piece = sim.pieces.find(p => p.spec.kind === 'rectangle')!;
     const hole = holeCentres.find(h => h.kind === 'circle')!;
@@ -48,24 +48,20 @@ describe('touch pickup and recovery', () => {
       element.dispatchEvent(event);
     };
     send('pointerdown');
-    send('pointerup');
     expect(grabber.holding).toBe(piece);
     for (let i = 0; i < 120; i++) sim.step(1 / 120, grabber);
     expect(piece.body.translation().y).toBeGreaterThan(LID_TOP_Y + 0.18);
     expect(piece.body.translation().y).toBeCloseTo(CARRY_Y, 3);
-    // A second touch turns the piece; lifting fingers must keep holding.
-    send('pointerdown');
+    // A second finger turns the piece.
     send('pointerdown', 2, 50, 0);
     send('pointermove', 2, 0, 50);
     sim.step(1 / 60, grabber);
     expect(Math.abs(piece.body.rotation().y)).toBeGreaterThan(0.5);
+    // Lifting the first finger hands the piece to the second; it is still held.
     send('pointerup');
     expect(grabber.holding).toBe(piece);
+    // Lifting the last finger drops it.
     send('pointerup', 2);
-    expect(grabber.holding).toBe(piece);
-    send('pointerdown');
-    send('pointerup');
-    // A tapped drop travels to the tap first; it is already there.
     for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
     expect(grabber.holding).toBeNull();
     expect(piece.body.isDynamic()).toBe(true);
@@ -73,103 +69,49 @@ describe('touch pickup and recovery', () => {
     sim.world.free();
   });
 
-  it('keeps a touch-dragged piece after release, then carries it to a tap and drops it there', async () => {
-    const sim = await createSim();
-    const piece = sim.pieces[0]!;
-    vi.stubGlobal('window', new EventTarget());
-    const element = new EventTarget();
-    // The finger lands on the piece; the second tap is somewhere else.
-    const home = { x: piece.home.x, z: piece.home.z };
-    const tapped = { x: 0.3, z: -0.2 };
-    const grabber = new Grabber({
-      element: element as HTMLElement,
-      pick: () => piece,
-      atY: (x: number) => (x === 99 ? tapped : home),
-    });
-    const send = (type: string, x = 0, y = 0) => {
-      const event = new Event(type);
-      Object.assign(event, { pointerId: 1, clientX: x, clientY: y, button: 0, pointerType: 'touch' });
-      element.dispatchEvent(event);
-    };
-    send('pointerdown');
-    send('pointermove', 40, 0);
-    send('pointerup');
-    expect(grabber.holding).toBe(piece);
-    send('pointerdown', 99, 0);
-    send('pointerup', 99, 0);
-    // It is still held while it travels, and lets go once it is over the tap.
-    expect(grabber.holding).toBe(piece);
-    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
-    expect(grabber.holding).toBeNull();
-    const at = piece.body.translation();
-    expect(Math.hypot(at.x - tapped.x, at.z - tapped.z)).toBeLessThan(0.01);
-    sim.world.free();
-  });
-
-  it('drops a clicked piece where the click is, even with no mouse move before it', async () => {
+  it('drops a touch-dragged piece on its outline when the finger lifts', async () => {
     const sim = await createSim();
     const piece = sim.pieces[0]!;
     vi.stubGlobal('window', new EventTarget());
     const element = new EventTarget();
     const home = { x: piece.home.x, z: piece.home.z };
-    const hovered = { x: 0.2, z: 0.2 };
-    const clicked = { x: -0.4, z: 0.3 };
+    const over = { x: 0.3, z: -0.2 };
     const grabber = new Grabber({
       element: element as HTMLElement,
       pick: () => piece,
-      atY: (x: number) => (x === 50 ? hovered : x === 99 ? clicked : home),
-    });
-    const send = (type: string, x = 0) => {
-      const event = new Event(type);
-      Object.assign(event, { pointerId: 1, clientX: x, clientY: 0, button: 0, pointerType: 'mouse' });
-      element.dispatchEvent(event);
-    };
-    send('pointerdown');
-    send('pointerup');
-    send('pointermove', 50);
-    // The click lands somewhere else, with no move event to get there.
-    send('pointerdown', 99);
-    send('pointerup', 99);
-    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
-    const at = piece.body.translation();
-    expect(Math.hypot(at.x - clicked.x, at.z - clicked.z)).toBeLessThan(0.01);
-    sim.world.free();
-  });
-
-  it('treats a tap on the raised rim as the lid, and a tap on the counter as the counter', async () => {
-    const sim = await createSim();
-    const piece = sim.pieces[0]!;
-    vi.stubGlobal('window', new EventTarget());
-    const element = new EventTarget();
-    // At the face's height the rim tap projects just past the lid's edge; at
-    // the rim's height it is inside. The counter tap is outside at both.
-    const LID = 1.36;
-    const grabber = new Grabber({
-      element: element as HTMLElement,
-      pick: () => piece,
-      atY: (x: number, _y: number, height: number) => {
-        if (x === 1) return height > LID + 0.01 ? { x: 0.85, z: 0 } : { x: 0.89, z: 0 };
-        if (x === 2) return height > 0.5 ? { x: 1.2, z: 0 } : { x: 1.6, z: 0 };
-        return { x: piece.home.x, z: piece.home.z };
-      },
+      atY: (x: number) => (x === 99 ? over : home),
     });
     const send = (type: string, x = 0) => {
       const event = new Event(type);
       Object.assign(event, { pointerId: 1, clientX: x, clientY: 0, button: 0, pointerType: 'touch' });
       element.dispatchEvent(event);
     };
-    const target = () => (grabber as unknown as { target: { x: number; z: number } }).target;
+    send('pointerdown');
+    send('pointermove', 99);
+    send('pointerup', 99);
+    // It lets go once it has reached where the finger took it.
+    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
+    expect(grabber.holding).toBeNull();
+    const at = piece.body.translation();
+    expect(Math.hypot(at.x - over.x, at.z - over.z)).toBeLessThan(0.01);
+    sim.world.free();
+  });
+
+  it('puts a tapped piece back down where it was, rather than holding on to it', async () => {
+    const sim = await createSim();
+    const piece = sim.pieces[0]!;
+    vi.stubGlobal('window', new EventTarget());
+    const element = new EventTarget();
+    const grabber = new Grabber({ element: element as HTMLElement, pick: () => piece, atY: () => ({ x: piece.home.x, z: piece.home.z }) });
+    const send = (type: string) => {
+      const event = new Event(type);
+      Object.assign(event, { pointerId: 1, clientX: 0, clientY: 0, button: 0, pointerType: 'touch' });
+      element.dispatchEvent(event);
+    };
     send('pointerdown');
     send('pointerup');
-    send('pointerdown', 1);
-    send('pointerup', 1);
-    expect(target().x, 'a rim tap aims at the lid face').toBeCloseTo(0.89, 5);
-    grabber.drop();
-    send('pointerdown');
-    send('pointerup');
-    send('pointerdown', 2);
-    send('pointerup', 2);
-    expect(target().x, 'a counter tap aims at the counter').toBeCloseTo(1.6, 5);
+    for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
+    expect(grabber.holding).toBeNull();
     sim.world.free();
   });
 
@@ -194,7 +136,7 @@ describe('touch pickup and recovery', () => {
     sim.world.free();
   });
 
-  it('carries a quickly clicked piece all the way to the pointer before dropping it', async () => {
+  it('carries a quickly released piece all the way to the pointer before dropping it', async () => {
     const sim = await createSim();
     const piece = sim.pieces[0]!;
     vi.stubGlobal('window', new EventTarget());
@@ -207,11 +149,9 @@ describe('touch pickup and recovery', () => {
       Object.assign(event, { pointerId: 1, clientX: x, clientY: 0, button: 0, pointerType: 'mouse' });
       element.dispatchEvent(event);
     };
-    // Click the piece, then click far away with no time in between.
+    // Press, flick far away, and let go with no time in between.
     send('pointerdown');
-    send('pointerup');
     send('pointermove', 99);
-    send('pointerdown', 99);
     send('pointerup', 99);
     for (let i = 0; i < 120 && grabber.holding; i++) sim.step(1 / 120, grabber);
     expect(grabber.holding).toBeNull();

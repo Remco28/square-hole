@@ -26,9 +26,9 @@ If you deny the camera the puzzle still works, you just lose the mirror.
 
 | Action | How |
 |---|---|
-| Carry a piece | Tap or click it to pick it up; a finger can also slide it, a mouse also drags |
-| Drop it | Tap or click where it should drop. On desktop, releasing a drag also drops |
-| Rotate a block | Two-finger twist while holding it; desktop: `Q` / `E`, `←` / `→`, or mouse wheel |
+| Carry a piece | Press it and drag; its outline on the lid shows where it will land |
+| Drop it | Let go |
+| Rotate a block | While dragging: twist with a second finger; desktop: `Q` / `E`, `←` / `→`, or mouse wheel |
 | Turn around the pail | the two round-arrow buttons, top left |
 | Put everything back | `Reset` |
 | Record both panels | `Record` (records to a downloadable file when you stop) |
