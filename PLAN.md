@@ -49,6 +49,44 @@ The toy now follows the one in the Short it is credited to:
   so a semicircle is round with a sharp flat side, and tags each hole's
   straight bore as geometry group 1 for shading.
 
+## November 30: steady pieces, forgiving holes
+
+Two reports from play: pieces shivered and wandered on the counter, and pieces
+had to be dropped almost dead centre to go in.
+
+- **The counter is a heightfield, not a box.** In Rapier, a many-sided hull
+  resting on a box face far from the box's centre never sits still. The
+  48-sided disc rattled and walked a centimetre or more, and the semicircle
+  rocked in place indefinitely. Centring the box under the piece made it calm,
+  which is how the cause was found. A flat heightfield, Rapier's own ground
+  shape, settles every piece at once. A gridded trimesh worked too, but with
+  `FIX_INTERNAL_EDGES` round pieces dropped from height fell straight through
+  it, so the heightfield is the simpler choice.
+- **The semicircle has 41 segments.** An odd count puts a flat facet, not a
+  corner, at the bottom of its curve, so one that lands on its rounded edge
+  rests on a face instead of balancing on a corner.
+- **Piece colliders are plain prisms of the outline**, not the render mesh,
+  whose quarter-millimetre bevels add hundreds of near-coplanar facets.
+- **The lid's friction wins.** A piece dropped a couple of millimetres off
+  catches the countersink, tips 15 to 20 degrees and goes down the bore at that
+  angle. At Rapier's default averaged friction (0.5) it wedged there. The lid
+  now uses 0.15 with the `Min` combine rule (`LID_FRICTION`), and a tilted
+  piece slides on through.
+- **Every hole is an exact offset of its piece**, not a scaled copy. Scaling
+  left the rectangle hole 1.2 mm either side of the bar against 1.75 mm at the
+  ends, and the triangle's sides tighter than its base. Each shape now has an
+  `offset`, which cuts the hole, its countersink and the piece's bevels.
+- **The arch is 25 mm wide**, down from 26, so it has as much room in the
+  square hole as the square does.
+
+Together these took the square from going into its own hole only when dropped
+within 1 mm of centre to going in from 4 mm, and the circle from going into the
+square hole 38% of the time at 2 mm off to every time at 4 mm.
+`tests/rest.test.ts` holds pieces still, and `tests/drop.test.ts` now drops every
+piece 3 mm off centre in four directions, into its own hole and the square one.
+A 4 mm square-hole clearance was tried and rejected: it lets a rectangle turned
+45 degrees through, which is a rule the game relies on.
+
 The sections below retain the original design history; the current dimensions
 and interaction behavior live in `src/config.ts` and `README.md`.
 

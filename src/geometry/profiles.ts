@@ -20,11 +20,13 @@ export interface ShapeSpec {
   hole: Vec2;
   /**
    * An exact outward offset of the outline by `grow` millimetres (negative
-   * shrinks), always with the same vertex count. Only concave shapes need it:
-   * everything else is offset well enough by scaling about its centre, but
-   * scaling the arch would swell the tongue its notch leaves in the lid.
+   * shrinks), always with the same vertex count. The hole, its countersink and
+   * the piece's bevels are all cut with it, so every hole leaves the same gap
+   * on every side. Scaling about the centre used to stand in for it, and left
+   * the rectangle hole only 1.2 mm either side of the bar where it left 1.75 mm
+   * at the ends; scaling the arch would also swell the tongue its notch leaves.
    */
-  offset?: (grow: number) => Vec2[];
+  offset: (grow: number) => Vec2[];
   /**
    * Convex pieces whose union is the outline. Only for concave shapes: a
    * convex hull would fill the arch's notch, so its collider is a compound.
@@ -45,6 +47,27 @@ const signedArea = (points: Vec2[]): number => {
 /** Counter-clockwise, which the fit solver's half-planes rely on. */
 const ccw = (points: Vec2[]): Vec2[] => (signedArea(points) >= 0 ? points : [...points].reverse());
 
+/**
+ * An exact outward offset of a convex counter-clockwise outline: every edge
+ * moves out by `grow` along its own normal, and each corner goes to where its
+ * two moved edges meet.
+ */
+const convexOffset =
+  (points: Vec2[]) =>
+  (grow: number): Vec2[] =>
+    points.map((p, i) => {
+      const before = points[(i + points.length - 1) % points.length];
+      const after = points[(i + 1) % points.length];
+      const normal = (a: Vec2, b: Vec2) => {
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        return { x: (b.y - a.y) / length, y: -(b.x - a.x) / length };
+      };
+      const n1 = normal(before, p);
+      const n2 = normal(p, after);
+      const k = grow / (1 + n1.x * n2.x + n1.y * n2.y);
+      return { x: p.x + (n1.x + n2.x) * k, y: p.y + (n1.y + n2.y) * k };
+    });
+
 const regular = (sides: number, radius: number, startDeg = 90): Vec2[] =>
   Array.from({ length: sides }, (_, i) => {
     const a = ((startDeg + (i * 360) / sides) * Math.PI) / 180;
@@ -62,8 +85,14 @@ const rectOutline = (width: number, height: number): Vec2[] => {
   ]);
 };
 
-/** A half disc with its flat side toward +y, centred on its bounding box. */
-const semicircleOutline = (diameter: number, segments = 40): Vec2[] => {
+/**
+ * A half disc with its flat side toward +y, centred on its bounding box.
+ *
+ * An odd number of segments puts a flat facet rather than a corner at the
+ * bottom of the curve. With an even count, a semicircle that landed standing
+ * on its rounded edge balanced on that corner and rocked on the spot forever.
+ */
+const semicircleOutline = (diameter: number, segments = 41): Vec2[] => {
   const r = diameter / 2;
   const flat = r / 2;
   return ccw(
@@ -154,7 +183,7 @@ const SEMICIRCLE_D = 26;
  */
 const TRIANGLE_BASE = 26;
 const TRIANGLE_H = (TRIANGLE_BASE * Math.sqrt(3)) / 2;
-const ARCH_W = 26;
+const ARCH_W = 25;
 /** Deep enough that the arch cannot slip into the rectangle hole. */
 const ARCH_H = 20;
 const ARCH_NOTCH = 8.5;
@@ -175,40 +204,42 @@ const at = (col: number, row: number): Vec2 => ({ x: col * HOLE_SPACING, y: row 
  */
 const RED = '#a5120c';
 
+const convex = (outline: Vec2[]) => ({ outline, offset: convexOffset(outline) });
+
 export const SHAPES: ShapeSpec[] = [
   {
     kind: 'square',
     label: 'Square',
     color: RED,
-    outline: rectOutline(SQUARE_SIDE, SQUARE_SIDE),
+    ...convex(rectOutline(SQUARE_SIDE, SQUARE_SIDE)),
     hole: at(-0.15, -1.05),
   },
   {
     kind: 'semicircle',
     label: 'Semicircle',
     color: RED,
-    outline: semicircleOutline(SEMICIRCLE_D),
+    ...convex(semicircleOutline(SEMICIRCLE_D)),
     hole: at(0.95, -0.95),
   },
   {
     kind: 'circle',
     label: 'Circle',
     color: RED,
-    outline: regular(48, CIRCLE_D / 2),
+    ...convex(regular(48, CIRCLE_D / 2)),
     hole: at(-1.15, -0.05),
   },
   {
     kind: 'rectangle',
     label: 'Rectangle',
     color: RED,
-    outline: rectOutline(RECT_W, RECT_H),
+    ...convex(rectOutline(RECT_W, RECT_H)),
     hole: at(-0.15, 0),
   },
   {
     kind: 'triangle',
     label: 'Triangle',
     color: RED,
-    outline: triangleOutline(TRIANGLE_BASE, TRIANGLE_H),
+    ...convex(triangleOutline(TRIANGLE_BASE, TRIANGLE_H)),
     hole: at(0.88, 0.05),
   },
   {
@@ -258,18 +289,8 @@ export const extent = (points: Vec2[]): number => {
 export const holeClearance = (spec: ShapeSpec): number =>
   spec.kind === 'square' ? CLEARANCE : MATCH_CLEARANCE;
 
-/**
- * Convex holes are the piece's silhouette scaled about its own centre. A
- * uniform scale is an exact offset for the regular outlines and a
- * close-enough one for the rest, and it guarantees the hole contains the piece.
- */
-export const holeScale = (spec: ShapeSpec): number => 1 + holeClearance(spec) / extent(spec.outline);
-
-export const holeOutline = (spec: ShapeSpec): Vec2[] => {
-  if (spec.offset) return spec.offset(holeClearance(spec) / 2);
-  const s = holeScale(spec);
-  return spec.outline.map((p) => ({ x: p.x * s, y: p.y * s }));
-};
+/** Every hole is its piece's outline offset by half the hole's clearance. */
+export const holeOutline = (spec: ShapeSpec): Vec2[] => spec.offset(holeClearance(spec) / 2);
 
 export const shapeOf = (kind: ShapeKind): ShapeSpec => {
   const found = SHAPES.find((spec) => spec.kind === kind);

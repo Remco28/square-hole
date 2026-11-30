@@ -5,6 +5,7 @@ import {
   FIXED_DT,
   GRAVITY_Y,
   LID_BOTTOM_Y,
+  LID_FRICTION,
   LID_TOP_Y,
   PAIL_FLOOR_T,
   PAIL_OUTER_R,
@@ -67,6 +68,9 @@ export interface Sim {
   reset(): void;
 }
 
+/** Cells across the counter's heightfield. It is flat, so this barely matters. */
+const COUNTER_TILES = 24;
+
 function trimesh(geometry: BufferGeometry): { vertices: Float32Array; indices: Uint32Array } {
   const position = geometry.getAttribute('position');
   const index = geometry.getIndex();
@@ -103,9 +107,18 @@ export async function createSim(): Promise<Sim> {
 
   // --- the counter: the table top at y = 0, which is also the pail's floor ---
   const counterBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  // A flat heightfield, not a box. A piece resting on a box face far from the
+  // box's centre never sits still in Rapier: the 48-sided disc rattled and
+  // walked a centimetre or more, and the semicircle rocked on the spot for as
+  // long as anyone watched. A heightfield is Rapier's own shape for ground,
+  // and on it every piece settles at once and sleeps.
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(COUNTER_HALF, U(20), COUNTER_HALF)
-      .setTranslation(0, -U(20), 0)
+    RAPIER.ColliderDesc.heightfield(
+      COUNTER_TILES,
+      COUNTER_TILES,
+      new Float32Array((COUNTER_TILES + 1) * (COUNTER_TILES + 1)),
+      { x: COUNTER_HALF * 2, y: 1, z: COUNTER_HALF * 2 },
+    )
       .setFriction(0.8)
       .setRestitution(0.05),
     counterBody,
@@ -144,9 +157,10 @@ export async function createSim(): Promise<Sim> {
   );
   world.createCollider(
     // Slick, like moulded plastic: a piece that does catch an edge can slide free
-    // instead of wedging, which matters more than realism here.
+    // instead of wedging. See `LID_FRICTION` for why the lid's own value wins.
     RAPIER.ColliderDesc.trimesh(lid.vertices, lid.indices, SOLID_MESH_FLAGS)
-      .setFriction(0.3)
+      .setFriction(LID_FRICTION)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
       .setRestitution(0.05),
     lidBody,
   );
