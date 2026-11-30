@@ -6,7 +6,6 @@ import {
   SQUARE_HOLE_POINTS,
   extent,
   holeOutline,
-  holeScale,
   shapeOf,
 } from '../src/geometry/profiles';
 
@@ -23,7 +22,7 @@ describe('the square hole', () => {
   it('is derived from the square piece and the shared clearance', () => {
     const square = shapeOf('square');
     expect(extent(square.outline)).toBeCloseTo(SQUARE_SIDE, 6);
-    expect(extent(square.outline) * holeScale(square)).toBeCloseTo(SQUARE_HOLE, 6);
+    expect(extent(holeOutline(square))).toBeCloseTo(SQUARE_HOLE, 6);
     expect(SQUARE_HOLE - SQUARE_SIDE).toBeCloseTo(CLEARANCE, 6);
   });
 

@@ -45,6 +45,19 @@ export const LID_RIM_INNER_R = 77;
  */
 export const LID_T = 16;
 
+/**
+ * Friction between the lid and a piece, and it is the lid's value that counts:
+ * Rapier would otherwise average it with the pieces' grippier 0.7.
+ *
+ * A piece dropped a couple of millimetres off-centre catches the countersink
+ * on one side, tips, and goes down the bore at 15 to 20 degrees. At the
+ * averaged 0.5 that was enough to wedge it there, hanging in a hole it fits.
+ * At 0.15 a tilted piece cannot hold itself up and slides on through, which
+ * took the square from going in only when dropped within a millimetre of
+ * centre to going in from four.
+ */
+export const LID_FRICTION = 0.15;
+
 /** How far a hole opens up at the lid's top face, and over what depth. */
 export const LID_FLARE = 2.4;
 export const LID_FLARE_DEPTH = 5;

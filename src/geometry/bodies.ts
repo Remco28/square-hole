@@ -27,9 +27,9 @@ import { buildSolid, circlePoints, type Profile } from './solid';
 
 const world = (points: Vec2[]): Vec2[] => points.map((p) => ({ x: U(p.x), y: U(p.y) }));
 
-/** A shape's exact offset, taking and giving world metres, when it has one. */
+/** A shape's exact offset, taking and giving world metres. */
 const worldOffset = (spec: ShapeSpec, baseMm = 0): Profile['offset'] =>
-  spec.offset ? (expand) => world(spec.offset!(baseMm + expand / U(1))) : undefined;
+  (expand) => world(spec.offset(baseMm + expand / U(1)));
 
 /** The lid: a round plate with one hole per shape, each flared at the top face. */
 export function lidGeometry(): BufferGeometry {
@@ -80,16 +80,19 @@ export function pieceGeometry(spec: ShapeSpec): BufferGeometry {
 }
 
 /**
- * The point clouds a piece's collider is the convex hull of: the piece's own
- * vertices, or for a concave piece one prism per convex part, so the arch's
- * notch stays open to the lid's tongue instead of being filled in.
+ * The point clouds a piece's collider is the convex hull of: a plain prism of
+ * the silhouette, or for a concave piece one prism per convex part, so the
+ * arch's notch stays open to the lid's tongue instead of being filled in.
+ *
+ * Not the render mesh: its quarter-millimetre edge bevels hand the hull
+ * builder hundreds of near-coplanar facets for no gain, since they are far
+ * too small to matter to a collision.
  */
 export function pieceHulls(spec: ShapeSpec): Float32Array[] {
-  if (!spec.parts) return [new Float32Array(pieceGeometry(spec).getAttribute('position').array)];
   const half = U(PIECE_T) / 2;
-  return spec.parts.map(
-    (part) => new Float32Array(part.flatMap((p) => [U(p.x), half, U(p.y), U(p.x), -half, U(p.y)])),
-  );
+  const prism = (outline: Vec2[]) =>
+    new Float32Array(outline.flatMap((p) => [U(p.x), half, U(p.y), U(p.x), -half, U(p.y)]));
+  return (spec.parts ?? [spec.outline]).map(prism);
 }
 
 /**

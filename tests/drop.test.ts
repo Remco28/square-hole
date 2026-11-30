@@ -33,14 +33,14 @@ function insidePail(piece: Piece): boolean {
   return position.y < LID_BOTTOM_Y && Math.hypot(position.x, position.z) < U(PAIL_OUTER_R);
 }
 
-function drop(kind: ShapeKind, holeKind: ShapeKind, yawDeg = 0, offsetMm = 0): boolean {
+function drop(kind: ShapeKind, holeKind: ShapeKind, yawDeg = 0, offsetMm = 0, offsetZMm = 0): boolean {
   sim.reset();
   const piece = sim.pieces.find((candidate) => candidate.spec.kind === kind);
   const hole = holeCentres.find((candidate) => candidate.kind === holeKind);
   if (!piece || !hole) throw new Error(`no ${kind} piece or ${holeKind} hole`);
 
   piece.body.setTranslation(
-    { x: hole.x + U(offsetMm), y: LID_TOP_Y + U(CARRY_LIFT), z: hole.z },
+    { x: hole.x + U(offsetMm), y: LID_TOP_Y + U(CARRY_LIFT), z: hole.z + U(offsetZMm) },
     true,
   );
   piece.body.setRotation(yawQuaternion(yawDeg), true);
@@ -51,6 +51,19 @@ function drop(kind: ShapeKind, holeKind: ShapeKind, yawDeg = 0, offsetMm = 0): b
   for (let i = 0; i < 480; i++) sim.step(1 / 120);
   return insidePail(piece);
 }
+
+/**
+ * A player lets go a few millimetres from dead centre. The countersink and the
+ * slick lid are there so that still works: a piece that catches one side slides
+ * in rather than wedging.
+ */
+const OFF = 3;
+const AROUND = [
+  [OFF, 0],
+  [0, OFF],
+  [-OFF, 0],
+  [0, -OFF],
+] as const;
 
 describe('the square hole takes everything', () => {
   const kinds = SHAPES.map(spec => spec.kind);
@@ -92,12 +105,12 @@ describe('the square hole takes everything', () => {
     },
   );
 
-  it('still takes them when the player is a millimetre or two off', () => {
-    // This is what the countersink at the top of each hole is for.
-    expect(drop('square', 'square', 0, 2)).toBe(true);
-    expect(drop('circle', 'square', 0, -2)).toBe(true);
-    expect(drop('triangle', 'square', 0, 2)).toBe(true);
-  });
+  it.each(SHAPES.map((spec) => [spec.label, spec.kind] as const))(
+    'takes the %s when the player is a few millimetres off',
+    (_label, kind) => {
+      for (const [x, z] of AROUND) expect(drop(kind, 'square', 0, x, z), `off by (${x}, ${z})`).toBe(true);
+    },
+  );
 
   it('refuses a square presented corner-first', () => {
     expect(drop('square', 'square', 45)).toBe(false);
@@ -116,8 +129,9 @@ describe('the other holes still mean something', () => {
     ['triangle', 'triangle'],
     ['semicircle', 'semicircle'],
     ['arch', 'arch'],
-  ] as const)('takes the %s piece in its own hole', (kind, hole) => {
+  ] as const)('takes the %s piece in its own hole, even a few millimetres off', (kind, hole) => {
     expect(drop(kind, hole, 0)).toBe(true);
+    for (const [x, z] of AROUND) expect(drop(kind, hole, 0, x, z), `off by (${x}, ${z})`).toBe(true);
   });
 
   it('refuses the square in the round hole at any angle', () => {

@@ -46,7 +46,7 @@ ever helps it along.
 - **Vite + TypeScript + three.js + Rapier.** Same shape as `~/Dev/crokinole`.
 - **The geometry is the single source of truth** (`src/geometry/profiles.ts`).
   Editing a shape there moves its mesh and its collider together, because
-  `solid.ts` builds both from the same vertices. That is what lets the fit tests
+  both are built from the same outline. That is what lets the fit tests
   mean something about what happens on screen.
 - **The joke is geometry, not scripting.** `tests/fit.test.ts` proves analytically
   that every silhouette can be turned into the square hole, that the square can be
